@@ -66,6 +66,10 @@ jobs:
   seguridad:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write # subir el SARIF de Trivy a Security > Code scanning
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -86,40 +90,74 @@ jobs:
       - run: cd apps/api && go run golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} ./...
       - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0 (hadolint v2.15.1)
         with: { recursive: true, failure-threshold: error }
-      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+      # El reporte SARIF se sube aunque Trivy encuentre HIGH/CRITICAL y corte el job.
+      - name: Trivy fs
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           version: ${{ env.TRIVY_VERSION }}
           scan-type: fs
           scanners: vuln,misconfig,secret
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          format: sarif
+          output: trivy-fs.sarif
+          limit-severities-for-sarif: true
           exit-code: '1'
+      - name: Subir SARIF de Trivy fs
+        if: ${{ !cancelled() && hashFiles('trivy-fs.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
 
   imagen:
     needs: [calidad, seguridad]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write # subir el SARIF de Trivy a Security > Code scanning
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --pull -f apps/api/Dockerfile --build-arg VERSION=${GITHUB_SHA::7} -t api:ci .
       - run: docker build --pull -f apps/web/Dockerfile -t web:ci .
       - run: docker build --pull -f apps/api/Dockerfile.migrate -t migrate:ci .
-      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+      - name: Trivy imagen api
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
-          {
-            version: '${{ env.TRIVY_VERSION }}',
-            image-ref: api:ci,
-            severity: 'HIGH,CRITICAL',
-            ignore-unfixed: true,
-            exit-code: '1',
-          }
-      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: api:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-api.sarif
+          limit-severities-for-sarif: true
+          exit-code: '1'
+      - name: Subir SARIF de Trivy imagen api
+        if: ${{ !cancelled() && hashFiles('trivy-api.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          {
-            version: '${{ env.TRIVY_VERSION }}',
-            image-ref: web:ci,
-            severity: 'HIGH,CRITICAL',
-            ignore-unfixed: true,
-            exit-code: '1',
-          }
+          sarif_file: trivy-api.sarif
+          category: trivy-imagen-api
+      - name: Trivy imagen web
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: web:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-web.sarif
+          limit-severities-for-sarif: true
+          exit-code: '1'
+      - name: Subir SARIF de Trivy imagen web
+        if: ${{ !cancelled() && hashFiles('trivy-web.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-web.sarif
+          category: trivy-imagen-web
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
