@@ -3,7 +3,7 @@
 Cada falla posible del servicio, qué la impide y cómo se verifica. La columna **Hito** indica cuándo queda cubierta la falla: el Hito 1 trabaja
 con datos simulados y el Hito 2 con Productos y Stock reales.
 
-Las verificaciones marcadas como _e2e_ están en `scripts/e2e.mjs` y su resultado se
+Las verificaciones marcadas como _e2e_ están en `apps/api/e2e/e2e_test.go` y su resultado se
 compara con `apps/api/e2e/testdata/base.golden.md`.
 
 ## Base del servicio
@@ -26,6 +26,16 @@ compara con `apps/api/e2e/testdata/base.golden.md`.
 | 9   | Un precio se guarda o se envía con decimales                | Los montos son `int64` en pesos (CLP), nunca `float`                                                                                                                                  | e2e: `precio` es entero en todos los ítems                                         | 1    |
 | 10  | Se consulta con un identificador mal formado                | Los ids expuestos son UUID (`format: uuid` en el contrato) y Huma rechaza el resto con 422 antes del service                                                                          | e2e: id que no es UUID = 422 problem+json                                          | 1    |
 | 11  | Una consulta pide el catálogo completo y satura el servicio | Paginación con `pagina` y `tamano` (máximo 100) declarada en el contrato; el total va en `X-Total-Count`                                                                              | Prueba de API: `tamano=101` = 422. e2e: página 2 de tamaño 2 trae 1 de 3 productos | 1    |
+
+## Persistencia en PostgreSQL
+
+| #   | Falla                                              | Qué la impide                                                                                    | Cómo se verifica                                              | Hito |
+| --- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | ---- |
+| 21  | La API se marca como lista con la base sin migrar  | `/readyz` hace ping y además consulta `items_catalogo` y `categorias`; si faltan, responde 503   | e2e: API contra una base vacía, `/readyz` = 503               | 2    |
+| 22  | Dos inserciones simultáneas guardan el mismo SKU   | Restricción `UNIQUE (sku)` en `items_catalogo`; el store traduce el error 23505 a `ErrDuplicado` | e2e: 8 inserciones simultáneas del mismo SKU, solo 1 aceptada | 2    |
+| 23  | Se guarda un ítem con precio 0, negativo o sin SKU | `CHECK (precio > 0)` y `CHECK (btrim(sku) <> '')`; el store responde `ErrDatoInvalido`           | e2e: inserción rechazada para cada caso                       | 2    |
+| 24  | Un ítem apunta a una categoría que no existe       | `REFERENCES categorias (id)`; el store responde `ErrCategoriaInexistente`                        | e2e: inserción con categoría inexistente rechazada            | 2    |
+| 25  | Una migración no se puede revertir                 | Cada migración goose tiene sección `Down`                                                        | e2e: `up`, `down` a 0 y `up` de nuevo sin errores             | 2    |
 
 ## Dependencias: Productos (grupo 3) y Stock (grupo 8)
 

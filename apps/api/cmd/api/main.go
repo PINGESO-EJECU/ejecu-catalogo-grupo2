@@ -57,10 +57,11 @@ func main() {
 		slog.Error("STOCK_URL inválida")
 		os.Exit(1)
 	}
-	// Productos sigue simulado hasta tener el contrato del grupo 3.
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, fuenteStock)
+	// Los productos y categorías del catálogo se leen desde PostgreSQL.
+	db := store.Postgres{Pool: pool}
+	catalogo := service.NuevoCatalogo(db, fuenteStock)
 	mux := http.NewServeMux()
-	api.Registrar(mux, entorno, store.Postgres{Pool: pool}, catalogo)
+	api.Registrar(mux, entorno, db, catalogo)
 	servidor := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
