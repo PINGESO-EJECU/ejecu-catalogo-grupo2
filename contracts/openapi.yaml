@@ -18,6 +18,45 @@ components:
         - id
         - nombre
       type: object
+    EntradaAgregarProductoCatalogoBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/api/schemas/EntradaAgregarProductoCatalogoBody.json
+          format: uri
+          readOnly: true
+          type: string
+        categoria_id:
+          description: Identificador UUID de la categoría en el catálogo
+          examples:
+            - 6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e
+          format: uuid
+          type: string
+        disponible:
+          default: true
+          description: Indica si el producto queda habilitado para venta en el catálogo
+          examples:
+            - true
+          type: boolean
+        precio:
+          description: Precio de venta en pesos chilenos (CLP). Si se omite o es 0, usa el precio base del producto
+          examples:
+            - 49990
+          format: int64
+          minimum: 0
+          type: integer
+        producto_id:
+          description: Identificador UUID del producto maestro en el Servicio de Productos
+          examples:
+            - 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+          format: uuid
+          type: string
+      required:
+        - producto_id
+        - disponible
+      type: object
     ErrorDetail:
       additionalProperties: false
       properties:
@@ -291,6 +330,74 @@ paths:
       tags:
         - Catálogo
       x-permiso: catalogo:operar
+    post:
+      description: Incorpora un producto existente del Servicio de Productos al catálogo vendible.
+      operationId: agregar-producto-catalogo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntradaAgregarProductoCatalogoBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemCatalogo"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Agregar producto al catálogo
+      tags:
+        - Catálogo
+      x-permiso: catalogo:administrar
   /api/catalogo/{id}:
     get:
       description: Obtiene los detalles comerciales y el stock de un producto vendible. Responde 404 si el producto no existe, no se puede vender o no tiene stock.

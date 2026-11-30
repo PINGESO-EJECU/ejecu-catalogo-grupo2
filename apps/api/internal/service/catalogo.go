@@ -23,6 +23,8 @@ var (
 	ErrNoAutenticado = errors.New("credenciales ausentes o inválidas")
 	// ErrSinPermiso: el usuario no tiene el permiso que pide el servicio dependiente (403).
 	ErrSinPermiso = errors.New("sin permiso para la operación")
+	// ErrProductoYaEnCatalogo: el producto ya está publicado en el catálogo (409).
+	ErrProductoYaEnCatalogo = errors.New("el producto ya está agregado en el catálogo")
 )
 
 // ItemCatalogo representa un producto listo para ser comercializado, combinando
@@ -178,6 +180,39 @@ func (c *Catalogo) Obtener(ctx context.Context, id string) (ItemCatalogo, error)
 // Categorias devuelve las categorías del catálogo.
 func (c *Catalogo) Categorias(ctx context.Context) ([]Categoria, error) {
 	return c.productos.ListarCategorias(ctx)
+}
+
+// EntradaAgregarProducto define los datos para publicar un producto existente en el catálogo.
+type EntradaAgregarProducto struct {
+	ProductoID  string
+	CategoriaID string
+	Precio      int64
+	Disponible  bool
+}
+
+// AgregarProducto verifica que el producto exista en Productos y tenga stock en Stock,
+// y devuelve el ítem listo para el catálogo.
+func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarProducto) (ItemCatalogo, error) {
+	p, err := c.productos.ObtenerProducto(ctx, entrada.ProductoID)
+	if err != nil {
+		return ItemCatalogo{}, err
+	}
+	if !p.PermiteVenta {
+		return ItemCatalogo{}, ErrProductoNoEncontrado
+	}
+	e, err := c.stock.StockDe(ctx, entrada.ProductoID)
+	if err != nil {
+		return ItemCatalogo{}, err
+	}
+	item := armarItem(p, e)
+	if entrada.Precio > 0 {
+		item.Precio = entrada.Precio
+	}
+	if entrada.CategoriaID != "" {
+		item.CategoriaIDs = []string{entrada.CategoriaID}
+	}
+	item.Disponible = entrada.Disponible && e.Stock > 0
+	return item, nil
 }
 
 // existencias consulta el stock de varios productos en paralelo.

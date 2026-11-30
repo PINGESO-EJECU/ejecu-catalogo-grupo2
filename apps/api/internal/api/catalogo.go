@@ -12,7 +12,8 @@ import (
 
 // Permisos del catálogo. Suponiendo que la validacion queda para el hito2, qeuda declarodo en el contrato igualmente
 const (
-	permisoOperar = "catalogo:operar"
+	permisoOperar      = "catalogo:operar"
+	permisoAdministrar = "catalogo:administrar"
 )
 
 // EntradaConsultarCatalogo define los filtros y la paginación.
@@ -34,9 +35,25 @@ type EntradaDetalleItemCatalogo struct {
 	ID string `path:"id" format:"uuid" example:"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60" doc:"Identificador único del producto (UUID)"`
 }
 
+// EntradaAgregarProductoCatalogo define el cuerpo para agregar un producto al catálogo.
+type EntradaAgregarProductoCatalogo struct {
+	Body struct {
+		ProductoID  string `json:"producto_id" format:"uuid" example:"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60" doc:"Identificador UUID del producto maestro en el Servicio de Productos"`
+		CategoriaID string `json:"categoria_id,omitempty" format:"uuid" example:"6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e" doc:"Identificador UUID de la categoría en el catálogo"`
+		Precio      int64  `json:"precio,omitempty" minimum:"0" example:"49990" doc:"Precio de venta en pesos chilenos (CLP). Si se omite o es 0, usa el precio base del producto"`
+		Disponible  bool   `json:"disponible" default:"true" example:"true" doc:"Indica si el producto queda habilitado para venta en el catálogo"`
+	}
+}
+
 // SalidaDetalleItemCatalogo devuelve el detalle del producto.
 type SalidaDetalleItemCatalogo struct {
 	Body service.ItemCatalogo
+}
+
+// SalidaAgregarProductoCatalogo devuelve el producto agregado al catálogo.
+type SalidaAgregarProductoCatalogo struct {
+	Status int
+	Body   service.ItemCatalogo
 }
 
 // SalidaConsultarCategorias devuelve la lista de categorías.
@@ -44,7 +61,7 @@ type SalidaConsultarCategorias struct {
 	Body []service.Categoria
 }
 
-// RegistrarCatalogo publica las rutas de consulta del catálogo vendible.
+// RegistrarCatalogo publica las rutas de consulta y administración del catálogo vendible.
 func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 	// GET /api/catalogo
 	huma.Register(servidor, huma.Operation{
@@ -65,6 +82,30 @@ func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 		return &SalidaConsultarCatalogo{Total: resultado.Total, Body: resultado.Items}, nil
 	})
 	marcarParametroObsoleto(servidor, "/api/catalogo", "categoria")
+
+	// POST /api/catalogo
+	huma.Register(servidor, huma.Operation{
+		OperationID:   "agregar-producto-catalogo",
+		Method:        http.MethodPost,
+		Path:          "/api/catalogo",
+		Summary:       "Agregar producto al catálogo",
+		Description:   "Incorpora un producto existente del Servicio de Productos al catálogo vendible.",
+		Tags:          []string{"Catálogo"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
+		Extensions:    map[string]any{"x-permiso": permisoAdministrar},
+	}, func(ctx context.Context, entrada *EntradaAgregarProductoCatalogo) (*SalidaAgregarProductoCatalogo, error) {
+		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{
+			ProductoID:  entrada.Body.ProductoID,
+			CategoriaID: entrada.Body.CategoriaID,
+			Precio:      entrada.Body.Precio,
+			Disponible:  entrada.Body.Disponible,
+		})
+		if err != nil {
+			return nil, errorHTTP(ctx, err, "Error al agregar producto al catálogo")
+		}
+		return &SalidaAgregarProductoCatalogo{Status: http.StatusCreated, Body: item}, nil
+	})
 
 	// GET /api/catalogo/{id}
 	huma.Register(servidor, huma.Operation{
@@ -119,6 +160,8 @@ func errorHTTP(ctx context.Context, err error, mensaje string) error {
 	switch {
 	case errors.Is(err, service.ErrProductoNoEncontrado):
 		return huma.Error404NotFound("Producto no encontrado en el catálogo")
+	case errors.Is(err, service.ErrProductoYaEnCatalogo):
+		return huma.Error409Conflict("El producto ya está agregado en el catálogo")
 	case errors.Is(err, service.ErrNoAutenticado):
 		return huma.Error401Unauthorized("Sesión ausente o inválida")
 	case errors.Is(err, service.ErrSinPermiso):
