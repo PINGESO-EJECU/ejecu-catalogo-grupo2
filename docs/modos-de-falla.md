@@ -29,13 +29,15 @@ compara con `apps/api/e2e/testdata/base.golden.md`.
 
 ## Persistencia en PostgreSQL
 
-| #   | Falla                                              | Qué la impide                                                                                    | Cómo se verifica                                              | Hito |
-| --- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | ---- |
-| 21  | La API se marca como lista con la base sin migrar  | `/readyz` hace ping y además consulta `items_catalogo` y `categorias`; si faltan, responde 503   | e2e: API contra una base vacía, `/readyz` = 503               | 2    |
-| 22  | Dos inserciones simultáneas guardan el mismo SKU   | Restricción `UNIQUE (sku)` en `items_catalogo`; el store traduce el error 23505 a `ErrDuplicado` | e2e: 8 inserciones simultáneas del mismo SKU, solo 1 aceptada | 2    |
-| 23  | Se guarda un ítem con precio 0, negativo o sin SKU | `CHECK (precio > 0)` y `CHECK (btrim(sku) <> '')`; el store responde `ErrDatoInvalido`           | e2e: inserción rechazada para cada caso                       | 2    |
-| 24  | Un ítem apunta a una categoría que no existe       | `REFERENCES categorias (id)`; el store responde `ErrCategoriaInexistente`                        | e2e: inserción con categoría inexistente rechazada            | 2    |
-| 25  | Una migración no se puede revertir                 | Cada migración goose tiene sección `Down`                                                        | e2e: `up`, `down` a 0 y `up` de nuevo sin errores             | 2    |
+La base del catálogo guarda solo qué productos publica (`items_catalogo`: `producto_id`, `visible` y fechas). SKU, nombre, precio y categorías son del Servicio de Productos y se piden a su API.
+
+| #   | Falla                                                                     | Qué la impide                                                                                                             | Cómo se verifica                                                                           | Hito |
+| --- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---- |
+| 21  | La API se marca como lista con la base sin migrar                         | `/readyz` hace ping y además consulta `items_catalogo`; si falta, responde 503                                            | e2e: API contra una base vacía, `/readyz` = 503                                            | 2    |
+| 22  | Dos `POST /api/catalogo` simultáneos publican dos veces el mismo producto | `producto_id` es la clave primaria de `items_catalogo`; el store traduce el error 23505 a `ErrProductoYaEnCatalogo` (409) | e2e: 8 POST simultáneos del mismo producto, 1 con 201 y 7 con 409                          | 2    |
+| 23  | El catálogo muestra un producto que no publicó o que dejó oculto          | `Consultar` y `Obtener` cruzan los productos de Productos con las publicaciones visibles                                  | e2e: catálogo vacío antes de publicar; unitario: producto con `visible = false` no aparece | 2    |
+| 24  | El catálogo guarda una copia de los datos de Productos                    | La tabla solo tiene `producto_id`, `visible` y fechas; el `POST` rechaza campos como `precio`                             | e2e: lista de columnas de la base en el golden y `POST` con `precio` = 422                 | 2    |
+| 25  | Una migración no se puede revertir                                        | Cada migración goose tiene sección `Down`                                                                                 | e2e: `up`, `down` a 0 y `up` de nuevo sin errores                                          | 2    |
 
 ## Dependencias: Productos (grupo 3) y Stock (grupo 8)
 

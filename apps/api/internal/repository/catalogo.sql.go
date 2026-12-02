@@ -11,191 +11,76 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const insertarCategoria = `-- name: InsertarCategoria :one
-INSERT INTO categorias (id, nombre)
-VALUES ($1, $2)
-RETURNING id, nombre, creado_en
+const listarVisibles = `-- name: ListarVisibles :many
+SELECT producto_id
+FROM items_catalogo
+WHERE visible
+ORDER BY creado_en, producto_id
 `
 
-type InsertarCategoriaParams struct {
-	ID     pgtype.UUID
-	Nombre string
+func (q *Queries) ListarVisibles(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listarVisibles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var producto_id pgtype.UUID
+		if err := rows.Scan(&producto_id); err != nil {
+			return nil, err
+		}
+		items = append(items, producto_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-func (q *Queries) InsertarCategoria(ctx context.Context, arg InsertarCategoriaParams) (Categoria, error) {
-	row := q.db.QueryRow(ctx, insertarCategoria, arg.ID, arg.Nombre)
-	var i Categoria
-	err := row.Scan(&i.ID, &i.Nombre, &i.CreadoEn)
-	return i, err
-}
-
-const insertarItemCatalogo = `-- name: InsertarItemCatalogo :one
-INSERT INTO items_catalogo (id, sku, nombre, descripcion, categoria_id, precio, permite_venta)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, sku, nombre, descripcion, categoria_id, precio, permite_venta, creado_en, actualizado_en
+const obtenerPublicacion = `-- name: ObtenerPublicacion :one
+SELECT producto_id, visible, creado_en, actualizado_en
+FROM items_catalogo
+WHERE producto_id = $1
 `
 
-type InsertarItemCatalogoParams struct {
-	ID           pgtype.UUID
-	Sku          string
-	Nombre       string
-	Descripcion  string
-	CategoriaID  pgtype.UUID
-	Precio       int64
-	PermiteVenta bool
-}
-
-func (q *Queries) InsertarItemCatalogo(ctx context.Context, arg InsertarItemCatalogoParams) (ItemsCatalogo, error) {
-	row := q.db.QueryRow(ctx, insertarItemCatalogo,
-		arg.ID,
-		arg.Sku,
-		arg.Nombre,
-		arg.Descripcion,
-		arg.CategoriaID,
-		arg.Precio,
-		arg.PermiteVenta,
-	)
+func (q *Queries) ObtenerPublicacion(ctx context.Context, productoID pgtype.UUID) (ItemsCatalogo, error) {
+	row := q.db.QueryRow(ctx, obtenerPublicacion, productoID)
 	var i ItemsCatalogo
 	err := row.Scan(
-		&i.ID,
-		&i.Sku,
-		&i.Nombre,
-		&i.Descripcion,
-		&i.CategoriaID,
-		&i.Precio,
-		&i.PermiteVenta,
+		&i.ProductoID,
+		&i.Visible,
 		&i.CreadoEn,
 		&i.ActualizadoEn,
 	)
 	return i, err
 }
 
-const listarCategorias = `-- name: ListarCategorias :many
-SELECT id, nombre, creado_en
-FROM categorias
-ORDER BY nombre, id
+const publicarProducto = `-- name: PublicarProducto :one
+INSERT INTO items_catalogo (producto_id, visible)
+VALUES ($1, $2)
+RETURNING producto_id, visible, creado_en, actualizado_en
 `
 
-func (q *Queries) ListarCategorias(ctx context.Context) ([]Categoria, error) {
-	rows, err := q.db.Query(ctx, listarCategorias)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Categoria
-	for rows.Next() {
-		var i Categoria
-		if err := rows.Scan(&i.ID, &i.Nombre, &i.CreadoEn); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type PublicarProductoParams struct {
+	ProductoID pgtype.UUID
+	Visible    bool
 }
 
-const listarItemsCatalogo = `-- name: ListarItemsCatalogo :many
-SELECT i.id, i.sku, i.nombre, i.descripcion, i.categoria_id, i.precio, i.permite_venta,
-       i.creado_en, i.actualizado_en, c.nombre AS categoria_nombre
-FROM items_catalogo i
-JOIN categorias c ON c.id = i.categoria_id
-WHERE ($1::uuid IS NULL OR i.categoria_id = $1::uuid)
-  AND (NOT $2::boolean OR i.permite_venta)
-ORDER BY i.nombre, i.id
-`
-
-type ListarItemsCatalogoParams struct {
-	CategoriaID   pgtype.UUID
-	SoloVendibles bool
-}
-
-type ListarItemsCatalogoRow struct {
-	ID              pgtype.UUID
-	Sku             string
-	Nombre          string
-	Descripcion     string
-	CategoriaID     pgtype.UUID
-	Precio          int64
-	PermiteVenta    bool
-	CreadoEn        pgtype.Timestamptz
-	ActualizadoEn   pgtype.Timestamptz
-	CategoriaNombre string
-}
-
-func (q *Queries) ListarItemsCatalogo(ctx context.Context, arg ListarItemsCatalogoParams) ([]ListarItemsCatalogoRow, error) {
-	rows, err := q.db.Query(ctx, listarItemsCatalogo, arg.CategoriaID, arg.SoloVendibles)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListarItemsCatalogoRow
-	for rows.Next() {
-		var i ListarItemsCatalogoRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Sku,
-			&i.Nombre,
-			&i.Descripcion,
-			&i.CategoriaID,
-			&i.Precio,
-			&i.PermiteVenta,
-			&i.CreadoEn,
-			&i.ActualizadoEn,
-			&i.CategoriaNombre,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const obtenerItemCatalogo = `-- name: ObtenerItemCatalogo :one
-SELECT i.id, i.sku, i.nombre, i.descripcion, i.categoria_id, i.precio, i.permite_venta,
-       i.creado_en, i.actualizado_en, c.nombre AS categoria_nombre
-FROM items_catalogo i
-JOIN categorias c ON c.id = i.categoria_id
-WHERE i.id = $1
-`
-
-type ObtenerItemCatalogoRow struct {
-	ID              pgtype.UUID
-	Sku             string
-	Nombre          string
-	Descripcion     string
-	CategoriaID     pgtype.UUID
-	Precio          int64
-	PermiteVenta    bool
-	CreadoEn        pgtype.Timestamptz
-	ActualizadoEn   pgtype.Timestamptz
-	CategoriaNombre string
-}
-
-func (q *Queries) ObtenerItemCatalogo(ctx context.Context, id pgtype.UUID) (ObtenerItemCatalogoRow, error) {
-	row := q.db.QueryRow(ctx, obtenerItemCatalogo, id)
-	var i ObtenerItemCatalogoRow
+func (q *Queries) PublicarProducto(ctx context.Context, arg PublicarProductoParams) (ItemsCatalogo, error) {
+	row := q.db.QueryRow(ctx, publicarProducto, arg.ProductoID, arg.Visible)
+	var i ItemsCatalogo
 	err := row.Scan(
-		&i.ID,
-		&i.Sku,
-		&i.Nombre,
-		&i.Descripcion,
-		&i.CategoriaID,
-		&i.Precio,
-		&i.PermiteVenta,
+		&i.ProductoID,
+		&i.Visible,
 		&i.CreadoEn,
 		&i.ActualizadoEn,
-		&i.CategoriaNombre,
 	)
 	return i, err
 }
 
 const verificarEsquema = `-- name: VerificarEsquema :exec
-SELECT 1 FROM items_catalogo, categorias LIMIT 0
+SELECT 1 FROM items_catalogo LIMIT 0
 `
 
 func (q *Queries) VerificarEsquema(ctx context.Context) error {

@@ -28,9 +28,7 @@ import (
 	"time"
 
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
-	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/store"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
@@ -41,32 +39,18 @@ const (
 	rutaGolden = "testdata/base.golden.md"
 	apiURL     = "http://localhost:8080"
 
-	idPerifericos = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
-	idAccesorios  = "1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b"
-	idTeclado     = "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"
-	idMouse       = "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d"
-	idHub         = "c5e8f1a2-9b3c-4d6e-a7f8-2b3c4d5e6f70"
-	// idMonitor está en el catálogo y tiene stock, pero no se puede vender.
-	idMonitor = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+	// Productos y categorías de service.ProductosSimulados (Servicio de Productos).
+	idAccesorios = "1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b"
+	idTeclado    = "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"
+	idMouse      = "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d"
+	idHub        = "c5e8f1a2-9b3c-4d6e-a7f8-2b3c4d5e6f70"
 	// idInexistente es un UUID válido que no está en el catálogo.
 	idInexistente = "00000000-0000-4000-8000-000000000000"
 	// idMalFormado tiene el formato antiguo: el contrato lo rechaza antes del service.
 	idMalFormado = "prod-101"
-	// insercionesConcurrentes intentan guardar el mismo SKU a la vez.
-	insercionesConcurrentes = 8
+	// publicacionesConcurrentes intentan publicar el mismo producto a la vez.
+	publicacionesConcurrentes = 8
 )
-
-var categoriasSemilla = []service.Categoria{
-	{ID: idPerifericos, Nombre: "Periféricos"},
-	{ID: idAccesorios, Nombre: "Accesorios"},
-}
-
-var itemsSemilla = []store.NuevoItem{
-	{ID: idTeclado, SKU: "ELEC-001", Nombre: "Teclado Mecánico RGB", Descripcion: "Teclado retroiluminado con switches táctiles y conexión USB-C", CategoriaID: idPerifericos, Precio: 49990, PermiteVenta: true},
-	{ID: idMouse, SKU: "ELEC-002", Nombre: "Mouse Inalámbrico Ergonómico", Descripcion: "Sensor óptico de alta precisión con conectividad Bluetooth", CategoriaID: idPerifericos, Precio: 29990, PermiteVenta: true},
-	{ID: idHub, SKU: "ACC-001", Nombre: "Hub USB-C 7 en 1", Descripcion: "Adaptador multipuerto con HDMI 4K y puertos USB 3.0", CategoriaID: idAccesorios, Precio: 21990, PermiteVenta: true},
-	{ID: idMonitor, SKU: "ELEC-003", Nombre: "Monitor 27 pulgadas", Descripcion: "Panel IPS QHD, descontinuado", CategoriaID: idPerifericos, Precio: 189990, PermiteVenta: false},
-}
 
 // stockFalso responde GET /api/stock/productos/{id} como el Servicio de Stock
 // (contracts/externos/stock.yaml) y guarda las credenciales que recibe.
@@ -79,7 +63,7 @@ type credenciales struct{ autorizacion, requestID string }
 
 var rutaStock = regexp.MustCompile(`^/api/stock/productos/([0-9a-f-]{36})$`)
 
-var existencias = map[string]int{idTeclado: 15, idMouse: 32, idHub: 8, idMonitor: 5}
+var existencias = map[string]int{idTeclado: 15, idMouse: 32, idHub: 8}
 
 func (s *stockFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
@@ -132,12 +116,6 @@ func TestCatalogo(t *testing.T) {
 
 	db := nuevaBase(t, servidor)
 	migrar(t, db, &rep)
-	pool, err := pgxpool.New(ctx, db)
-	if err != nil {
-		t.Fatalf("pool de PostgreSQL: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	revisarStore(t, store.Postgres{Pool: pool}, &rep)
 
 	stock := &stockFalso{}
 	servidorStock := httptest.NewServer(stock)
@@ -154,6 +132,8 @@ func TestCatalogo(t *testing.T) {
 		}
 		rep.agregar("%s: %d", ruta, r.estado)
 	}
+	publicar(t, &rep)
+	revisarTabla(t, ctx, db, &rep)
 	revisarCatalogo(t, stock, &rep)
 	api.detener(t)
 
@@ -223,92 +203,103 @@ func migrar(t *testing.T, db string, rep *reporte) {
 	rep.agregar("Migraciones goose: up, down a 0 y up de nuevo sin errores")
 }
 
-// revisarStore carga la semilla y prueba las restricciones de las tablas.
-func revisarStore(t *testing.T, db store.Postgres, rep *reporte) {
+// publicar arma el catálogo por la API, como lo haría un administrador, y prueba
+// los rechazos de POST /api/catalogo.
+func publicar(t *testing.T, rep *reporte) {
 	t.Helper()
-	ctx := context.Background()
-	for _, c := range categoriasSemilla {
-		if _, err := db.InsertarCategoria(ctx, c); err != nil {
-			t.Fatalf("insertar categoría %s: %v", c.Nombre, err)
-		}
-	}
-	for _, item := range itemsSemilla {
-		guardado, err := db.InsertarItem(ctx, item)
-		if err != nil {
-			t.Fatalf("insertar %s: %v", item.SKU, err)
-		}
-		esperar(t, guardado.ID == item.ID && guardado.Precio == item.Precio, "%s se guardó distinto: %+v", item.SKU, guardado)
-	}
-	rep.agregar("Store: %d categorías y %d ítems insertados", len(categoriasSemilla), len(itemsSemilla))
+	var vacio []service.ItemCatalogo
+	r := pedir(t, "/api/catalogo", nil)
+	decodificar(t, r, &vacio)
+	esperar(t, r.estado == http.StatusOK && len(vacio) == 0, "sin publicaciones: %d %s", r.estado, r.cuerpo)
+	rep.agregar("/api/catalogo sin publicaciones: %d, lista vacía", r.estado)
 
-	// Varias inserciones simultáneas del mismo SKU: la restricción UNIQUE deja
-	// pasar solo una, sin importar el orden en que lleguen.
+	r = enviar(t, map[string]any{"producto_id": idTeclado, "visible": true})
+	esperar(t, r.estado == http.StatusCreated, "publicar teclado: %d %s", r.estado, r.cuerpo)
+	rep.agregar("POST /api/catalogo: %d", r.estado)
+
+	r = enviar(t, map[string]any{"producto_id": idMouse})
+	esperar(t, r.estado == http.StatusCreated, "publicar mouse sin visible: %d %s", r.estado, r.cuerpo)
+	rep.agregar("POST /api/catalogo sin visible: %d", r.estado)
+
+	// Varias publicaciones simultáneas del mismo producto: la clave primaria de
+	// items_catalogo deja pasar solo una, sin importar el orden en que lleguen.
 	var (
-		wg                    sync.WaitGroup
-		mu                    sync.Mutex
-		aceptadas, duplicadas int
-		otrosErrores          []error
-		partida               = make(chan struct{})
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		estados  = map[int]int{}
+		problema = true
+		fallas   []error
+		partida  = make(chan struct{})
 	)
-	for i := range insercionesConcurrentes {
+	for range publicacionesConcurrentes {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-partida
-			_, err := db.InsertarItem(ctx, store.NuevoItem{
-				ID:          fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1),
-				SKU:         "CONC-001",
-				Nombre:      "Ítem concurrente",
-				CategoriaID: idAccesorios,
-				Precio:      1000,
-			})
+			r, err := enviarCuerpo(map[string]any{"producto_id": idHub, "visible": true})
 			mu.Lock()
 			defer mu.Unlock()
-			switch {
-			case err == nil:
-				aceptadas++
-			case errors.Is(err, store.ErrDuplicado):
-				duplicadas++
-			default:
-				otrosErrores = append(otrosErrores, err)
+			if err != nil {
+				fallas = append(fallas, err)
+				return
+			}
+			estados[r.estado]++
+			if r.estado == http.StatusConflict && !r.esProblema() {
+				problema = false
 			}
 		}()
 	}
 	close(partida)
 	wg.Wait()
-	esperar(t, len(otrosErrores) == 0, "errores inesperados: %v", otrosErrores)
-	esperar(t, aceptadas == 1, "se aceptaron %d inserciones del mismo SKU", aceptadas)
-	rep.agregar("Store: %d inserciones simultáneas del mismo SKU: %d aceptada, %d rechazadas por duplicado", insercionesConcurrentes, aceptadas, duplicadas)
+	esperar(t, len(fallas) == 0, "POST simultáneos fallaron: %v", fallas)
+	esperar(t, estados[http.StatusCreated] == 1 && estados[http.StatusConflict] == publicacionesConcurrentes-1 && problema,
+		"publicaciones simultáneas: %v", estados)
+	rep.agregar("%d POST simultáneos del mismo producto: %d con 201, %d con 409 problem+json",
+		publicacionesConcurrentes, estados[http.StatusCreated], estados[http.StatusConflict])
 
 	rechazos := []struct {
-		caso     string
-		item     store.NuevoItem
-		esperado error
+		caso   string
+		cuerpo map[string]any
+		estado int
 	}{
-		{"precio 0", store.NuevoItem{ID: "00000000-0000-4000-8000-000000000101", SKU: "MAL-001", Nombre: "Sin precio", CategoriaID: idAccesorios}, store.ErrDatoInvalido},
-		{"SKU vacío", store.NuevoItem{ID: "00000000-0000-4000-8000-000000000102", SKU: "  ", Nombre: "Sin SKU", CategoriaID: idAccesorios, Precio: 1000}, store.ErrDatoInvalido},
-		{"categoría inexistente", store.NuevoItem{ID: "00000000-0000-4000-8000-000000000103", SKU: "MAL-003", Nombre: "Huérfano", CategoriaID: idInexistente, Precio: 1000}, store.ErrCategoriaInexistente},
-		{"id repetido", store.NuevoItem{ID: idTeclado, SKU: "MAL-004", Nombre: "Copia", CategoriaID: idAccesorios, Precio: 1000}, store.ErrDuplicado},
-		{"id no UUID", store.NuevoItem{ID: idMalFormado, SKU: "MAL-005", Nombre: "Id antiguo", CategoriaID: idAccesorios, Precio: 1000}, store.ErrDatoInvalido},
+		{"producto ya publicado", map[string]any{"producto_id": idTeclado}, http.StatusConflict},
+		{"producto inexistente", map[string]any{"producto_id": idInexistente}, http.StatusNotFound},
+		{"producto_id no UUID", map[string]any{"producto_id": idMalFormado}, http.StatusUnprocessableEntity},
+		{"precio (dato de Productos)", map[string]any{"producto_id": idTeclado, "precio": 52990}, http.StatusUnprocessableEntity},
 	}
-	for _, r := range rechazos {
-		_, err := db.InsertarItem(ctx, r.item)
-		esperar(t, errors.Is(err, r.esperado), "%s: se esperaba %v, obtenido %v", r.caso, r.esperado, err)
-		rep.agregar("Store: ítem con %s rechazado: %v", r.caso, r.esperado)
+	for _, c := range rechazos {
+		r := enviar(t, c.cuerpo)
+		esperar(t, r.estado == c.estado && r.esProblema(), "%s: %d %s", c.caso, r.estado, r.cuerpo)
+		esperar(t, !detalleInterno.Match(r.cuerpo), "el error expone detalles internos: %s", r.cuerpo)
+		rep.agregar("POST /api/catalogo %s: %d problem+json", c.caso, r.estado)
 	}
-	_, err := db.InsertarCategoria(ctx, service.Categoria{ID: "00000000-0000-4000-8000-000000000201", Nombre: "Periféricos"})
-	esperar(t, errors.Is(err, store.ErrDuplicado), "categoría repetida: %v", err)
-	rep.agregar("Store: categoría con nombre repetido rechazada: %v", store.ErrDuplicado)
+}
 
-	_, err = db.ObtenerProducto(ctx, idInexistente)
-	esperar(t, errors.Is(err, service.ErrProductoNoEncontrado), "id inexistente: %v", err)
-	rep.agregar("Store: id inexistente: %v", err)
+// revisarTabla confirma en la base que el catálogo guarda solo sus
+// publicaciones y no copia datos del Servicio de Productos (dueño único del dato).
+func revisarTabla(t *testing.T, ctx context.Context, db string, rep *reporte) {
+	t.Helper()
+	conexion, err := pgx.Connect(ctx, db)
+	if err != nil {
+		t.Fatalf("conectar a la base del catálogo: %v", err)
+	}
+	defer conexion.Close(ctx)
+	filas, err := conexion.Query(ctx, `SELECT table_name || '.' || column_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name <> 'goose_db_version' ORDER BY table_name, ordinal_position`)
+	if err != nil {
+		t.Fatalf("columnas de la base: %v", err)
+	}
+	columnas, err := pgx.CollectRows(filas, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("leer columnas: %v", err)
+	}
+	rep.agregar("Columnas propias del catálogo: %s", strings.Join(columnas, ", "))
 
-	vendibles, err := db.ListarProductos(ctx, service.FiltroProductos{SoloVendibles: true})
-	esperar(t, err == nil, "listar vendibles: %v", err)
-	todos, err := db.ListarProductos(ctx, service.FiltroProductos{})
-	esperar(t, err == nil, "listar todos: %v", err)
-	rep.agregar("Store: catálogo con %d ítems, %d con permite_venta", len(todos), len(vendibles))
+	var publicadas, visibles int
+	if err := conexion.QueryRow(ctx, "SELECT count(*), count(*) FILTER (WHERE visible) FROM items_catalogo").Scan(&publicadas, &visibles); err != nil {
+		t.Fatalf("contar publicaciones: %v", err)
+	}
+	rep.agregar("items_catalogo: %d publicaciones, %d visibles", publicadas, visibles)
 }
 
 // revisarCatalogo cubre los modos de falla 5 a 11 y 17 de docs/modos-de-falla.md.
@@ -321,7 +312,6 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	esperar(t, len(items) > 0, "catálogo vacío")
 	for _, item := range items {
 		esperar(t, item.Disponible && item.Stock > 0, "%s no es vendible", item.SKU)
-		esperar(t, item.ID != idMonitor, "%s no se puede vender y apareció en el catálogo", item.SKU)
 		esperar(t, item.Moneda == "CLP" && item.Precio > 0, "%s tiene precio %d %s", item.SKU, item.Precio, item.Moneda)
 	}
 	rep.agregar("/api/catalogo: %d, %d productos vendibles", r.estado, len(items))
@@ -361,8 +351,7 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	esperar(t, r.estado == http.StatusOK && detalle.ID == idTeclado && detalle.Precio == 49990, "detalle: %d %+v", r.estado, detalle)
 	rep.agregar("/api/catalogo/{id} existente: %d", r.estado)
 
-	// Modo de falla 5: un producto que no se puede vender no se muestra aunque tenga stock.
-	for _, caso := range []struct{ nombre, id string }{{"no vendible", idMonitor}, {"inexistente", idInexistente}} {
+	for _, caso := range []struct{ nombre, id string }{{"inexistente", idInexistente}} {
 		r = pedir(t, "/api/catalogo/"+caso.id, nil)
 		esperar(t, r.estado == http.StatusNotFound && r.esProblema(), "%s: %d %s", caso.nombre, r.estado, r.tipo)
 		esperar(t, !detalleInterno.Match(r.cuerpo), "el error expone detalles internos: %s", r.cuerpo)
@@ -585,6 +574,35 @@ func pedir(t *testing.T, ruta string, encabezados map[string]string) respuesta {
 		t.Fatalf("leer %s: %v", ruta, err)
 	}
 	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), cuerpo, res.Header}
+}
+
+// enviar hace POST /api/catalogo con el cuerpo en JSON.
+func enviar(t *testing.T, cuerpo map[string]any) respuesta {
+	t.Helper()
+	r, err := enviarCuerpo(cuerpo)
+	if err != nil {
+		t.Fatalf("POST /api/catalogo: %v", err)
+	}
+	return r
+}
+
+// enviarCuerpo es enviar sin testing.T, para usarlo desde otras goroutines.
+func enviarCuerpo(cuerpo map[string]any) (respuesta, error) {
+	datos, err := json.Marshal(cuerpo)
+	if err != nil {
+		return respuesta{}, err
+	}
+	cliente := http.Client{Timeout: 15 * time.Second}
+	res, err := cliente.Post(apiURL+"/api/catalogo", "application/json", bytes.NewReader(datos))
+	if err != nil {
+		return respuesta{}, err
+	}
+	defer res.Body.Close()
+	leido, err := io.ReadAll(res.Body)
+	if err != nil {
+		return respuesta{}, err
+	}
+	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}, nil
 }
 
 func decodificar(t *testing.T, r respuesta, destino any) {

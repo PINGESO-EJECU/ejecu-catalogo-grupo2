@@ -32,7 +32,7 @@ pnpm codegen
 pnpm test:e2e:api
 ```
 
-El E2E (`apps/api/e2e/`) levanta PostgreSQL con Testcontainers, o usa `TEST_DATABASE_URL`, aplica las migraciones goose en una base nueva, prueba las restricciones del store, inicia el binario real y compara el reporte con `apps/api/e2e/testdata/base.golden.md`. Para regenerar el golden: `pnpm test:e2e:api:golden`. La cobertura Go se obtiene del binario compilado con `-cover` y de la propia prueba, y la del frontend de Vitest.
+El E2E (`apps/api/e2e/`) levanta PostgreSQL con Testcontainers, o usa `TEST_DATABASE_URL`, aplica las migraciones goose en una base nueva, inicia el binario real, publica productos con `POST /api/catalogo` (incluidas publicaciones simultáneas del mismo producto) y compara el reporte con `apps/api/e2e/testdata/base.golden.md`. Para regenerar el golden: `pnpm test:e2e:api:golden`. La cobertura Go se obtiene del binario compilado con `-cover` y de la propia prueba, y la del frontend de Vitest.
 
 `pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/api/schema.d.ts`; ambos se commitean. `make generate` en `apps/api` genera el repositorio SQL con sqlc. Handler → Service → Store es la estructura de las futuras funciones de negocio. `/api/estado` solo informa el estado de esta base; no expone datos del catálogo.
 

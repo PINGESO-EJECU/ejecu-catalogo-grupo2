@@ -15,20 +15,9 @@ type Auditorium struct {
 	Fecha  pgtype.Timestamptz
 }
 
-type Categoria struct {
-	ID       pgtype.UUID
-	Nombre   string
-	CreadoEn pgtype.Timestamptz
-}
-
 type ItemsCatalogo struct {
-	ID            pgtype.UUID
-	Sku           string
-	Nombre        string
-	Descripcion   string
-	CategoriaID   pgtype.UUID
-	Precio        int64
-	PermiteVenta  bool
+	ProductoID    pgtype.UUID
+	Visible       bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
 }

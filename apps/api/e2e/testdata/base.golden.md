@@ -1,25 +1,24 @@
 Migraciones goose: up, down a 0 y up de nuevo sin errores
-Store: 2 categorías y 4 ítems insertados
-Store: 8 inserciones simultáneas del mismo SKU: 1 aceptada, 7 rechazadas por duplicado
-Store: ítem con precio 0 rechazado: dato inválido
-Store: ítem con SKU vacío rechazado: dato inválido
-Store: ítem con categoría inexistente rechazado: categoría inexistente
-Store: ítem con id repetido rechazado: registro duplicado
-Store: ítem con id no UUID rechazado: dato inválido
-Store: categoría con nombre repetido rechazada: registro duplicado
-Store: id inexistente: producto no encontrado en el catálogo
-Store: catálogo con 5 ítems, 3 con permite_venta
 /healthz: 200
 /readyz: 200
 /api/estado: 200
 /api/docs: 200
+/api/catalogo sin publicaciones: 200, lista vacía
+POST /api/catalogo: 201
+POST /api/catalogo sin visible: 201
+8 POST simultáneos del mismo producto: 1 con 201, 7 con 409 problem+json
+POST /api/catalogo producto ya publicado: 409 problem+json
+POST /api/catalogo producto inexistente: 404 problem+json
+POST /api/catalogo producto_id no UUID: 422 problem+json
+POST /api/catalogo precio (dato de Productos): 422 problem+json
+Columnas propias del catálogo: auditoria.id, auditoria.actor, auditoria.accion, auditoria.fecha, items_catalogo.producto_id, items_catalogo.visible, items_catalogo.creado_en, items_catalogo.actualizado_en
+items_catalogo: 3 publicaciones, 3 visibles
 /api/catalogo: 200, 3 productos vendibles
 /api/catalogo?pagina=2&tamano=2: 200, 1 de 3 productos
 /api/catalogo?categoria=Periféricos: 200, 2 productos
 /api/catalogo?categoria_id={id}: 200, 1 productos
 /api/catalogo?categoria=Inexistente: 200, lista vacía
 /api/catalogo/{id} existente: 200
-/api/catalogo/{id} no vendible: 404 problem+json
 /api/catalogo/{id} inexistente: 404 problem+json
 /api/catalogo/{id} no UUID: 422 problem+json
 /api/categorias: 200, 2 categorías

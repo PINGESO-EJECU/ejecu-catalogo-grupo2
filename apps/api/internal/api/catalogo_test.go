@@ -36,10 +36,58 @@ func (s *stockFijo) StockDe(ctx context.Context, id string) (service.Existencia,
 	return service.Existencia{Stock: 10, ActualizadoEn: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}, nil
 }
 
+// publicaciones simula la tabla items_catalogo en memoria.
+type publicaciones struct {
+	mu       sync.Mutex
+	visibles map[string]bool
+}
+
+// todoPublicado publica y deja visibles los tres productos simulados.
+func todoPublicado() *publicaciones {
+	return &publicaciones{visibles: map[string]bool{
+		idTeclado:                              true,
+		"8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d": true,
+		"c5e8f1a2-9b3c-4d6e-a7f8-2b3c4d5e6f70": true,
+	}}
+}
+
+func (p *publicaciones) Publicar(_ context.Context, id string, visible bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.visibles[id]; ok {
+		return service.ErrProductoYaEnCatalogo
+	}
+	p.visibles[id] = visible
+	return nil
+}
+
+func (p *publicaciones) Visibles(context.Context) ([]string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var ids []string
+	for id, visible := range p.visibles {
+		if visible {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func (p *publicaciones) EstaVisible(_ context.Context, id string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.visibles[id], nil
+}
+
 func nuevaAPI(t *testing.T, stock service.FuenteStock) humatest.TestAPI {
 	t.Helper()
+	return nuevaAPICon(t, stock, todoPublicado())
+}
+
+func nuevaAPICon(t *testing.T, stock service.FuenteStock, pub service.Publicaciones) humatest.TestAPI {
+	t.Helper()
 	_, humaAPI := humatest.New(t)
-	api.RegistrarCatalogo(humaAPI, service.NuevoCatalogo(service.ProductosSimulados{}, stock))
+	api.RegistrarCatalogo(humaAPI, service.NuevoCatalogo(service.ProductosSimulados{}, stock, pub))
 	return humaAPI
 }
 
@@ -148,7 +196,7 @@ func (baseDisponible) Disponible(context.Context) error { return nil }
 func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 	stock := &stockFijo{}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock))
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado()))
 
 	t.Run("desde la cookie, generando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo/"+idTeclado, nil)
@@ -196,7 +244,7 @@ func TestContratoMarcaCategoriaComoObsoleta(t *testing.T) {
 }
 
 func TestAgregarProductoCatalogoEndpoint(t *testing.T) {
-	humaAPI := nuevaAPI(t, &stockFijo{})
+	humaAPI := nuevaAPICon(t, &stockFijo{}, &publicaciones{visibles: map[string]bool{}})
 
 	t.Run("POST /api/catalogo responde 201 al agregar producto válido", func(t *testing.T) {
 		resp := humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado, "visible": true})
@@ -211,8 +259,14 @@ func TestAgregarProductoCatalogoEndpoint(t *testing.T) {
 		}
 	})
 
+	t.Run("POST /api/catalogo responde 409 si el producto ya está publicado", func(t *testing.T) {
+		resp := humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado})
+		esperarEstado(t, resp, http.StatusConflict)
+	})
+
 	t.Run("POST /api/catalogo acepta el body sin visible", func(t *testing.T) {
-		esperarEstado(t, humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado}), http.StatusCreated)
+		cuerpo := map[string]any{"producto_id": "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d"}
+		esperarEstado(t, humaAPI.Post("/api/catalogo", cuerpo), http.StatusCreated)
 	})
 
 	t.Run("POST /api/catalogo rechaza campos que son de Productos", func(t *testing.T) {
