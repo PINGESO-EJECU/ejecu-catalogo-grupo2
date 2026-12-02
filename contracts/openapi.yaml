@@ -28,34 +28,20 @@ components:
           format: uri
           readOnly: true
           type: string
-        categoria_id:
-          description: Identificador UUID de la categoría en el catálogo
-          examples:
-            - 6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e
-          format: uuid
-          type: string
-        disponible:
-          default: true
-          description: Indica si el producto queda habilitado para venta en el catálogo
-          examples:
-            - true
-          type: boolean
-        precio:
-          description: Precio de venta en pesos chilenos (CLP). Si se omite o es 0, usa el precio base del producto
-          examples:
-            - 49990
-          format: int64
-          minimum: 0
-          type: integer
         producto_id:
-          description: Identificador UUID del producto maestro en el Servicio de Productos
+          description: Identificador UUID del producto en el Servicio de Productos
           examples:
             - 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
           format: uuid
           type: string
+        visible:
+          default: true
+          description: Si el producto queda visible en el catálogo. Por defecto, true
+          examples:
+            - true
+          type: boolean
       required:
         - producto_id
-        - disponible
       type: object
     ErrorDetail:
       additionalProperties: false
@@ -331,7 +317,7 @@ paths:
         - Catálogo
       x-permiso: catalogo:operar
     post:
-      description: Incorpora un producto existente del Servicio de Productos al catálogo vendible.
+      description: Publica en el catálogo un producto existente del Servicio de Productos. Los datos del producto (nombre, precio, categorías) los entrega Productos; el stock, Stock.
       operationId: agregar-producto-catalogo
       requestBody:
         content:

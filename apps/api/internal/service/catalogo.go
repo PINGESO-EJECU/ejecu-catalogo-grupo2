@@ -183,15 +183,15 @@ func (c *Catalogo) Categorias(ctx context.Context) ([]Categoria, error) {
 }
 
 // EntradaAgregarProducto define los datos para publicar un producto existente en el catálogo.
+// Los datos del producto (nombre, precio, categorías) se consumen directamente desde la api
+// el catálogo solo decide qué productos publica.
 type EntradaAgregarProducto struct {
-	ProductoID  string
-	CategoriaID string
-	Precio      int64
-	Disponible  bool
+	ProductoID string
+	Visible    bool
 }
 
-// AgregarProducto verifica que el producto exista en Productos y tenga stock en Stock,
-// y devuelve el ítem listo para el catálogo.
+// AgregarProducto verifica que el producto exista en Productos, que se pueda vender y
+// que Stock lo conozca, y devuelve el ítem como se verá en el catálogo.
 func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarProducto) (ItemCatalogo, error) {
 	p, err := c.productos.ObtenerProducto(ctx, entrada.ProductoID)
 	if err != nil {
@@ -204,15 +204,7 @@ func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarPr
 	if err != nil {
 		return ItemCatalogo{}, err
 	}
-	item := armarItem(p, e)
-	if entrada.Precio > 0 {
-		item.Precio = entrada.Precio
-	}
-	if entrada.CategoriaID != "" {
-		item.CategoriaIDs = []string{entrada.CategoriaID}
-	}
-	item.Disponible = entrada.Disponible && e.Stock > 0
-	return item, nil
+	return armarItem(p, e), nil
 }
 
 // existencias consulta el stock de varios productos en paralelo.

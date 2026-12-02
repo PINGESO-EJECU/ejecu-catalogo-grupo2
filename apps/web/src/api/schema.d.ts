@@ -19,7 +19,7 @@ export interface paths {
         put?: never;
         /**
          * Agregar producto al catálogo
-         * @description Incorpora un producto existente del Servicio de Productos al catálogo vendible.
+         * @description Publica en el catálogo un producto existente del Servicio de Productos. Los datos del producto (nombre, precio, categorías) los entrega Productos; el stock, Stock.
          */
         post: operations["agregar-producto-catalogo"];
         delete?: never;
@@ -111,28 +111,16 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: uuid
-             * @description Identificador UUID de la categoría en el catálogo
-             * @example 6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e
-             */
-            categoria_id?: string;
-            /**
-             * @description Indica si el producto queda habilitado para venta en el catálogo
-             * @default true
-             * @example true
-             */
-            disponible: boolean;
-            /**
-             * Format: int64
-             * @description Precio de venta en pesos chilenos (CLP). Si se omite o es 0, usa el precio base del producto
-             * @example 49990
-             */
-            precio?: number;
-            /**
-             * Format: uuid
-             * @description Identificador UUID del producto maestro en el Servicio de Productos
+             * @description Identificador UUID del producto en el Servicio de Productos
              * @example 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
              */
             producto_id: string;
+            /**
+             * @description Si el producto queda visible en el catálogo. Por defecto, true
+             * @default true
+             * @example true
+             */
+            visible: boolean;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */

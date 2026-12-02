@@ -199,28 +199,30 @@ func TestAgregarProductoCatalogoEndpoint(t *testing.T) {
 	humaAPI := nuevaAPI(t, &stockFijo{})
 
 	t.Run("POST /api/catalogo responde 201 al agregar producto válido", func(t *testing.T) {
-		cuerpo := map[string]any{
-			"producto_id":  idTeclado,
-			"categoria_id": "1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b",
-			"precio":       52990,
-			"disponible":   true,
-		}
-		resp := humaAPI.Post("/api/catalogo", cuerpo)
+		resp := humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado, "visible": true})
 		esperarEstado(t, resp, http.StatusCreated)
 
 		var item service.ItemCatalogo
 		if err := json.Unmarshal(resp.Body.Bytes(), &item); err != nil {
 			t.Fatalf("error decodificando respuesta: %v", err)
 		}
-		if item.ID != idTeclado || item.Precio != 52990 || !item.Disponible {
+		if item.ID != idTeclado || item.Precio != 49990 || !item.Disponible {
 			t.Fatalf("ítem devuelto inesperado: %+v", item)
 		}
+	})
+
+	t.Run("POST /api/catalogo acepta el body sin visible", func(t *testing.T) {
+		esperarEstado(t, humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado}), http.StatusCreated)
+	})
+
+	t.Run("POST /api/catalogo rechaza campos que son de Productos", func(t *testing.T) {
+		cuerpo := map[string]any{"producto_id": idTeclado, "precio": 52990}
+		esperarEstado(t, humaAPI.Post("/api/catalogo", cuerpo), http.StatusUnprocessableEntity)
 	})
 
 	t.Run("POST /api/catalogo responde 404 si el producto no existe", func(t *testing.T) {
 		cuerpo := map[string]any{
 			"producto_id": "00000000-0000-4000-8000-000000000000",
-			"disponible":  true,
 		}
 		resp := humaAPI.Post("/api/catalogo", cuerpo)
 		esperarEstado(t, resp, http.StatusNotFound)

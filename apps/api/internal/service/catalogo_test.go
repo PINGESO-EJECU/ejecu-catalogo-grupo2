@@ -272,31 +272,26 @@ func TestAgregarProducto(t *testing.T) {
 	ctx := context.Background()
 	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto())
 
-	t.Run("agrega un producto válido con precio y categoría personalizados", func(t *testing.T) {
-		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{
-			ProductoID:  idTeclado,
-			CategoriaID: idAccesorios,
-			Precio:      55000,
-			Disponible:  true,
-		})
+	t.Run("agrega un producto válido con los datos de Productos y Stock", func(t *testing.T) {
+		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true})
 		if err != nil {
 			t.Fatalf("error inesperado: %v", err)
 		}
-		if item.ID != idTeclado || item.Precio != 55000 || len(item.CategoriaIDs) != 1 || item.CategoriaIDs[0] != idAccesorios || !item.Disponible {
+		if item.ID != idTeclado || item.Precio != 49990 || len(item.CategoriaIDs) != 1 || item.CategoriaIDs[0] != idPerifericos || item.Stock != 15 || !item.Disponible {
 			t.Fatalf("ítem agregado inesperado: %+v", item)
 		}
 	})
 
-	t.Run("usa el precio y categoría base si no se envían", func(t *testing.T) {
-		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{
-			ProductoID: idMouse,
-			Disponible: false,
-		})
+	t.Run("un producto sin stock se agrega pero queda no disponible", func(t *testing.T) {
+		stock := stockCompleto()
+		stock.stock[idMouse] = 0
+		sinStock := service.NuevoCatalogo(service.ProductosSimulados{}, stock)
+		item, err := sinStock.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idMouse, Visible: true})
 		if err != nil {
 			t.Fatalf("error inesperado: %v", err)
 		}
-		if item.Precio != 29990 || item.CategoriaIDs[0] != idPerifericos || item.Disponible {
-			t.Fatalf("ítem con valores base inesperado: %+v", item)
+		if item.Disponible || item.Stock != 0 {
+			t.Fatalf("un producto sin stock debe quedar no disponible: %+v", item)
 		}
 	})
 
