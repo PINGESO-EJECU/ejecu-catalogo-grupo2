@@ -261,3 +261,55 @@ func TestCategorias(t *testing.T) {
 		t.Fatalf("categorías=%d err=%v", len(categorias), err)
 	}
 }
+
+type productoNoVendible struct{ service.ProductosSimulados }
+
+func (productoNoVendible) ObtenerProducto(_ context.Context, id string) (service.ProductoBase, error) {
+	return service.ProductoBase{ID: id, PermiteVenta: false}, nil
+}
+
+func TestAgregarProducto(t *testing.T) {
+	ctx := context.Background()
+	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto())
+
+	t.Run("agrega un producto válido con los datos de Productos y Stock", func(t *testing.T) {
+		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true})
+		if err != nil {
+			t.Fatalf("error inesperado: %v", err)
+		}
+		if item.ID != idTeclado || item.Precio != 49990 || len(item.CategoriaIDs) != 1 || item.CategoriaIDs[0] != idPerifericos || item.Stock != 15 || !item.Disponible {
+			t.Fatalf("ítem agregado inesperado: %+v", item)
+		}
+	})
+
+	t.Run("un producto sin stock se agrega pero queda no disponible", func(t *testing.T) {
+		stock := stockCompleto()
+		stock.stock[idMouse] = 0
+		sinStock := service.NuevoCatalogo(service.ProductosSimulados{}, stock)
+		item, err := sinStock.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idMouse, Visible: true})
+		if err != nil {
+			t.Fatalf("error inesperado: %v", err)
+		}
+		if item.Disponible || item.Stock != 0 {
+			t.Fatalf("un producto sin stock debe quedar no disponible: %+v", item)
+		}
+	})
+
+	t.Run("falla si el producto no existe o no permite venta", func(t *testing.T) {
+		if _, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idNoExiste}); !errors.Is(err, service.ErrProductoNoEncontrado) {
+			t.Fatalf("se esperaba ErrProductoNoEncontrado, obtenido %v", err)
+		}
+
+		catNoVendible := service.NuevoCatalogo(productoNoVendible{}, stockCompleto())
+		if _, err := catNoVendible.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idMouse}); !errors.Is(err, service.ErrProductoNoEncontrado) {
+			t.Fatalf("se esperaba ErrProductoNoEncontrado para producto no vendible, obtenido %v", err)
+		}
+	})
+
+	t.Run("propaga error si Stock falla", func(t *testing.T) {
+		catError := service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{err: service.ErrDependenciaNoDisponible})
+		if _, err := catError.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado}); !errors.Is(err, service.ErrDependenciaNoDisponible) {
+			t.Fatalf("se esperaba ErrDependenciaNoDisponible, obtenido %v", err)
+		}
+	})
+}

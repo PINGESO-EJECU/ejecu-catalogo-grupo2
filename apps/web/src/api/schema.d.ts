@@ -17,7 +17,11 @@ export interface paths {
          */
         get: operations["consultar-catalogo"];
         put?: never;
-        post?: never;
+        /**
+         * Agregar producto al catálogo
+         * @description Publica en el catálogo un producto existente del Servicio de Productos. Los datos del producto (nombre, precio, categorías) los entrega Productos; el stock, Stock.
+         */
+        post: operations["agregar-producto-catalogo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -97,6 +101,26 @@ export interface components {
              * @example Periféricos
              */
             nombre: string;
+        };
+        EntradaAgregarProductoCatalogoBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/EntradaAgregarProductoCatalogoBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: uuid
+             * @description Identificador UUID del producto en el Servicio de Productos
+             * @example 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+             */
+            producto_id: string;
+            /**
+             * @description Si el producto queda visible en el catálogo. Por defecto, true
+             * @default true
+             * @example true
+             */
+            visible: boolean;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -278,6 +302,102 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "agregar-producto-catalogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaAgregarProductoCatalogoBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemCatalogo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

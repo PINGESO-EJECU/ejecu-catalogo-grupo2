@@ -194,3 +194,45 @@ func TestContratoMarcaCategoriaComoObsoleta(t *testing.T) {
 		t.Fatalf("parámetros obsoletos: %v; solo categoria debe estarlo", obsoletos)
 	}
 }
+
+func TestAgregarProductoCatalogoEndpoint(t *testing.T) {
+	humaAPI := nuevaAPI(t, &stockFijo{})
+
+	t.Run("POST /api/catalogo responde 201 al agregar producto válido", func(t *testing.T) {
+		resp := humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado, "visible": true})
+		esperarEstado(t, resp, http.StatusCreated)
+
+		var item service.ItemCatalogo
+		if err := json.Unmarshal(resp.Body.Bytes(), &item); err != nil {
+			t.Fatalf("error decodificando respuesta: %v", err)
+		}
+		if item.ID != idTeclado || item.Precio != 49990 || !item.Disponible {
+			t.Fatalf("ítem devuelto inesperado: %+v", item)
+		}
+	})
+
+	t.Run("POST /api/catalogo acepta el body sin visible", func(t *testing.T) {
+		esperarEstado(t, humaAPI.Post("/api/catalogo", map[string]any{"producto_id": idTeclado}), http.StatusCreated)
+	})
+
+	t.Run("POST /api/catalogo rechaza campos que son de Productos", func(t *testing.T) {
+		cuerpo := map[string]any{"producto_id": idTeclado, "precio": 52990}
+		esperarEstado(t, humaAPI.Post("/api/catalogo", cuerpo), http.StatusUnprocessableEntity)
+	})
+
+	t.Run("POST /api/catalogo responde 404 si el producto no existe", func(t *testing.T) {
+		cuerpo := map[string]any{
+			"producto_id": "00000000-0000-4000-8000-000000000000",
+		}
+		resp := humaAPI.Post("/api/catalogo", cuerpo)
+		esperarEstado(t, resp, http.StatusNotFound)
+	})
+
+	t.Run("POST /api/catalogo responde 422 si producto_id no es UUID", func(t *testing.T) {
+		cuerpo := map[string]any{
+			"producto_id": "no-es-uuid",
+		}
+		resp := humaAPI.Post("/api/catalogo", cuerpo)
+		esperarEstado(t, resp, http.StatusUnprocessableEntity)
+	})
+}

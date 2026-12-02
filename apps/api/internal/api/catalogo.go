@@ -10,9 +10,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-// Permisos del catálogo. Suponiendo que la validacion queda para el hito2, qeuda declarodo en el contrato igualmente
+// Permisos del catálogo. Quedan declarados en el contrato con x-permiso; la validación del JWT llega en el Hito 2.
 const (
-	permisoOperar = "catalogo:operar"
+	permisoOperar      = "catalogo:operar"
+	permisoAdministrar = "catalogo:administrar"
 )
 
 // EntradaConsultarCatalogo define los filtros y la paginación.
@@ -34,9 +35,23 @@ type EntradaDetalleItemCatalogo struct {
 	ID string `path:"id" format:"uuid" example:"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60" doc:"Identificador único del producto (UUID)"`
 }
 
+// EntradaAgregarProductoCatalogo define el cuerpo para agregar un producto al catálogo.
+type EntradaAgregarProductoCatalogo struct {
+	Body struct {
+		ProductoID string `json:"producto_id" format:"uuid" example:"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60" doc:"Identificador UUID del producto en el Servicio de Productos"`
+		Visible    *bool  `json:"visible,omitempty" required:"false" default:"true" example:"true" doc:"Si el producto queda visible en el catálogo. Por defecto, true"`
+	}
+}
+
 // SalidaDetalleItemCatalogo devuelve el detalle del producto.
 type SalidaDetalleItemCatalogo struct {
 	Body service.ItemCatalogo
+}
+
+// SalidaAgregarProductoCatalogo devuelve el producto agregado al catálogo.
+type SalidaAgregarProductoCatalogo struct {
+	Status int
+	Body   service.ItemCatalogo
 }
 
 // SalidaConsultarCategorias devuelve la lista de categorías.
@@ -44,7 +59,7 @@ type SalidaConsultarCategorias struct {
 	Body []service.Categoria
 }
 
-// RegistrarCatalogo publica las rutas de consulta del catálogo vendible.
+// RegistrarCatalogo publica las rutas de consulta y administración del catálogo vendible.
 func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 	// GET /api/catalogo
 	huma.Register(servidor, huma.Operation{
@@ -65,6 +80,29 @@ func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 		return &SalidaConsultarCatalogo{Total: resultado.Total, Body: resultado.Items}, nil
 	})
 	marcarParametroObsoleto(servidor, "/api/catalogo", "categoria")
+
+	// POST /api/catalogo
+	huma.Register(servidor, huma.Operation{
+		OperationID:   "agregar-producto-catalogo",
+		Method:        http.MethodPost,
+		Path:          "/api/catalogo",
+		Summary:       "Agregar producto al catálogo",
+		Description:   "Publica en el catálogo un producto existente del Servicio de Productos. Los datos del producto (nombre, precio, categorías) los entrega Productos; el stock, Stock.",
+		Tags:          []string{"Catálogo"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
+		Extensions:    map[string]any{"x-permiso": permisoAdministrar},
+	}, func(ctx context.Context, entrada *EntradaAgregarProductoCatalogo) (*SalidaAgregarProductoCatalogo, error) {
+		visible := entrada.Body.Visible == nil || *entrada.Body.Visible
+		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{
+			ProductoID: entrada.Body.ProductoID,
+			Visible:    visible,
+		})
+		if err != nil {
+			return nil, errorHTTP(ctx, err, "Error al agregar producto al catálogo")
+		}
+		return &SalidaAgregarProductoCatalogo{Status: http.StatusCreated, Body: item}, nil
+	})
 
 	// GET /api/catalogo/{id}
 	huma.Register(servidor, huma.Operation{
@@ -119,6 +157,8 @@ func errorHTTP(ctx context.Context, err error, mensaje string) error {
 	switch {
 	case errors.Is(err, service.ErrProductoNoEncontrado):
 		return huma.Error404NotFound("Producto no encontrado en el catálogo")
+	case errors.Is(err, service.ErrProductoYaEnCatalogo):
+		return huma.Error409Conflict("El producto ya está agregado en el catálogo")
 	case errors.Is(err, service.ErrNoAutenticado):
 		return huma.Error401Unauthorized("Sesión ausente o inválida")
 	case errors.Is(err, service.ErrSinPermiso):
