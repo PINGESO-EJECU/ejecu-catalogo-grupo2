@@ -84,6 +84,26 @@ func (p *publicaciones) EstaVisible(_ context.Context, id string) (bool, error) 
 	return p.visibles[id], nil
 }
 
+func (p *publicaciones) CambiarVisibilidad(_ context.Context, id string, visible bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.visibles[id]; !ok {
+		return service.ErrProductoNoEncontrado
+	}
+	p.visibles[id] = visible
+	return nil
+}
+
+func (p *publicaciones) Eliminar(_ context.Context, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.visibles[id]; !ok {
+		return service.ErrProductoNoEncontrado
+	}
+	delete(p.visibles, id)
+	return nil
+}
+
 func nuevaAPI(t *testing.T, stock service.FuenteStock) humatest.TestAPI {
 	t.Helper()
 	return nuevaAPICon(t, stock, todoPublicado())
@@ -293,5 +313,41 @@ func TestAgregarProductoCatalogoEndpoint(t *testing.T) {
 		}
 		resp := humaAPI.Post("/api/catalogo", cuerpo)
 		esperarEstado(t, resp, http.StatusUnprocessableEntity)
+	})
+}
+
+func TestActualizarYEliminarCatalogoEndpoints(t *testing.T) {
+	humaAPI := nuevaAPI(t, &stockFijo{})
+
+	t.Run("PATCH /api/catalogo/{id} responde 200 al cambiar visibilidad", func(t *testing.T) {
+		resp := humaAPI.Patch("/api/catalogo/"+idTeclado, map[string]any{"visible": false})
+		esperarEstado(t, resp, http.StatusOK)
+
+		var item service.ItemCatalogo
+		if err := json.Unmarshal(resp.Body.Bytes(), &item); err != nil {
+			t.Fatalf("error decodificando respuesta: %v", err)
+		}
+		if item.ID != idTeclado || item.Disponible {
+			t.Fatalf("ítem devuelto inesperado: %+v", item)
+		}
+	})
+
+	t.Run("PATCH /api/catalogo/{id} responde 404 si no está publicado", func(t *testing.T) {
+		resp := humaAPI.Patch("/api/catalogo/00000000-0000-4000-8000-000000000000", map[string]any{"visible": true})
+		esperarEstado(t, resp, http.StatusNotFound)
+	})
+
+	t.Run("PATCH /api/catalogo/{id} responde 422 si falta visible o id no es UUID", func(t *testing.T) {
+		esperarEstado(t, humaAPI.Patch("/api/catalogo/"+idTeclado, map[string]any{}), http.StatusUnprocessableEntity)
+		esperarEstado(t, humaAPI.Patch("/api/catalogo/no-uuid", map[string]any{"visible": true}), http.StatusUnprocessableEntity)
+	})
+
+	t.Run("DELETE /api/catalogo/{id} responde 204 y luego 404", func(t *testing.T) {
+		esperarEstado(t, humaAPI.Delete("/api/catalogo/"+idTeclado), http.StatusNoContent)
+		esperarEstado(t, humaAPI.Delete("/api/catalogo/"+idTeclado), http.StatusNotFound)
+	})
+
+	t.Run("DELETE /api/catalogo/{id} responde 422 si id no es UUID", func(t *testing.T) {
+		esperarEstado(t, humaAPI.Delete("/api/catalogo/no-uuid"), http.StatusUnprocessableEntity)
 	})
 }

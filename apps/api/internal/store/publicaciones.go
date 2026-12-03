@@ -59,3 +59,40 @@ func (p Postgres) EstaVisible(ctx context.Context, productoID string) (bool, err
 	}
 	return fila.Visible, nil
 }
+
+// CambiarVisibilidad actualiza la visibilidad de una publicación existente.
+// Devuelve service.ErrProductoNoEncontrado si el producto no está publicado.
+func (p Postgres) CambiarVisibilidad(ctx context.Context, productoID string, visible bool) error {
+	id, err := uuidDe(productoID)
+	if err != nil {
+		return service.ErrProductoNoEncontrado
+	}
+	filas, err := p.consultas().ActualizarVisibilidad(ctx, repository.ActualizarVisibilidadParams{
+		ProductoID: id,
+		Visible:    visible,
+	})
+	if err != nil {
+		return fmt.Errorf("actualizar visibilidad: %w", err)
+	}
+	if filas == 0 {
+		return service.ErrProductoNoEncontrado
+	}
+	return nil
+}
+
+// Eliminar quita un producto del catálogo. Devuelve service.ErrProductoNoEncontrado
+// si el producto no estaba publicado.
+func (p Postgres) Eliminar(ctx context.Context, productoID string) error {
+	id, err := uuidDe(productoID)
+	if err != nil {
+		return service.ErrProductoNoEncontrado
+	}
+	filas, err := p.consultas().EliminarPublicacion(ctx, id)
+	if err != nil {
+		return fmt.Errorf("eliminar publicación: %w", err)
+	}
+	if filas == 0 {
+		return service.ErrProductoNoEncontrado
+	}
+	return nil
+}

@@ -43,6 +43,19 @@ type EntradaAgregarProductoCatalogo struct {
 	}
 }
 
+// EntradaActualizarVisibilidadCatalogo define el parámetro de ruta y cuerpo para PATCH /api/catalogo/{id}.
+type EntradaActualizarVisibilidadCatalogo struct {
+	ID   string `path:"id" format:"uuid" example:"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60" doc:"Identificador único del producto (UUID)"`
+	Body struct {
+		Visible *bool `json:"visible" required:"true" example:"false" doc:"Indica si el producto queda visible en el catálogo"`
+	}
+}
+
+// SalidaEliminarItemCatalogo devuelve 204 sin cuerpo.
+type SalidaEliminarItemCatalogo struct {
+	Status int
+}
+
 // SalidaDetalleItemCatalogo devuelve el detalle del producto.
 type SalidaDetalleItemCatalogo struct {
 	Body service.ItemCatalogo
@@ -138,6 +151,42 @@ func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 			return nil, errorHTTP(ctx, err, "Error al consultar categorías")
 		}
 		return &SalidaConsultarCategorias{Body: categorias}, nil
+	})
+
+	// PATCH /api/catalogo/{id}
+	huma.Register(servidor, huma.Operation{
+		OperationID: "actualizar-visibilidad-catalogo",
+		Method:      http.MethodPatch,
+		Path:        "/api/catalogo/{id}",
+		Summary:     "Cambiar visibilidad de un producto en catálogo",
+		Description: "Actualiza si un producto ya publicado en el catálogo está visible para la venta.",
+		Tags:        []string{"Catálogo"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
+		Extensions:  map[string]any{"x-permiso": permisoAdministrar},
+	}, func(ctx context.Context, entrada *EntradaActualizarVisibilidadCatalogo) (*SalidaDetalleItemCatalogo, error) {
+		item, err := catalogo.CambiarVisibilidad(ctx, entrada.ID, *entrada.Body.Visible)
+		if err != nil {
+			return nil, errorHTTP(ctx, err, "Error al actualizar visibilidad del producto")
+		}
+		return &SalidaDetalleItemCatalogo{Body: item}, nil
+	})
+
+	// DELETE /api/catalogo/{id}
+	huma.Register(servidor, huma.Operation{
+		OperationID:   "eliminar-item-catalogo",
+		Method:        http.MethodDelete,
+		Path:          "/api/catalogo/{id}",
+		Summary:       "Eliminar producto del catálogo",
+		Description:   "Quita un producto publicado del catálogo vendible.",
+		Tags:          []string{"Catálogo"},
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
+		Extensions:    map[string]any{"x-permiso": permisoAdministrar},
+	}, func(ctx context.Context, entrada *EntradaDetalleItemCatalogo) (*SalidaEliminarItemCatalogo, error) {
+		if err := catalogo.EliminarProducto(ctx, entrada.ID); err != nil {
+			return nil, errorHTTP(ctx, err, "Error al eliminar producto del catálogo")
+		}
+		return &SalidaEliminarItemCatalogo{Status: http.StatusNoContent}, nil
 	})
 }
 

@@ -26,6 +26,13 @@ auditoria: anonimo | catalogo.publicar producto_id=c5e8f1a2-9b3c-4d6e-a7f8-2b3c4
 /api/catalogo/{id} no UUID: 422 problem+json
 /api/categorias: 200, 2 categorías
 Reenvío a Stock: Bearer y X-Request-Id propagados
+PATCH /api/catalogo/{id} ocultar: 200
+PATCH /api/catalogo/{id} mostrar: 200
+PATCH /api/catalogo/{id} inexistente: 404 problem+json
+PATCH /api/catalogo/{id} no UUID: 422 problem+json
+DELETE /api/catalogo/{id}: 204
+DELETE /api/catalogo/{id} inexistente: 404 problem+json
+DELETE /api/catalogo/{id} no UUID: 422 problem+json
 prod /api/docs: 404
 prod /api/openapi.yaml: 404
 Configuración incompleta (sin DATABASE_URL): código 1

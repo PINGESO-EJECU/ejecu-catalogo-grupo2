@@ -394,6 +394,42 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	recibidas := stock.copia()
 	esperar(t, len(recibidas) == 1 && recibidas[0] == credenciales{"Bearer jwt-e2e", "e2e-req-1"}, "Stock recibió %+v", recibidas)
 	rep.agregar("Reenvío a Stock: Bearer y X-Request-Id propagados")
+
+	// PATCH /api/catalogo/{id}: ocultar el mouse y volver a mostrarlo.
+	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": false})
+	esperar(t, r.estado == http.StatusOK, "PATCH ocultar mouse: %d %s", r.estado, r.cuerpo)
+	rep.agregar("PATCH /api/catalogo/{id} ocultar: %d", r.estado)
+
+	r = pedir(t, "/api/catalogo/"+idMouse, nil)
+	esperar(t, r.estado == http.StatusNotFound, "mouse oculto en GET: %d", r.estado)
+
+	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": true})
+	esperar(t, r.estado == http.StatusOK, "PATCH mostrar mouse: %d %s", r.estado, r.cuerpo)
+	rep.agregar("PATCH /api/catalogo/{id} mostrar: %d", r.estado)
+
+	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idInexistente, map[string]any{"visible": false})
+	esperar(t, r.estado == http.StatusNotFound && r.esProblema(), "PATCH inexistente: %d %s", r.estado, r.cuerpo)
+	rep.agregar("PATCH /api/catalogo/{id} inexistente: %d problem+json", r.estado)
+
+	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idMalFormado, map[string]any{"visible": false})
+	esperar(t, r.estado == http.StatusUnprocessableEntity && r.esProblema(), "PATCH no UUID: %d %s", r.estado, r.cuerpo)
+	rep.agregar("PATCH /api/catalogo/{id} no UUID: %d problem+json", r.estado)
+
+	// DELETE /api/catalogo/{id}: eliminar el hub y confirmar 204 y luego 404.
+	r = enviarMetodo(t, http.MethodDelete, "/api/catalogo/"+idHub, nil)
+	esperar(t, r.estado == http.StatusNoContent && len(r.cuerpo) == 0, "DELETE hub: %d %s", r.estado, r.cuerpo)
+	rep.agregar("DELETE /api/catalogo/{id}: %d", r.estado)
+
+	r = pedir(t, "/api/catalogo/"+idHub, nil)
+	esperar(t, r.estado == http.StatusNotFound, "hub eliminado en GET: %d", r.estado)
+
+	r = enviarMetodo(t, http.MethodDelete, "/api/catalogo/"+idHub, nil)
+	esperar(t, r.estado == http.StatusNotFound && r.esProblema(), "DELETE repetido: %d %s", r.estado, r.cuerpo)
+	rep.agregar("DELETE /api/catalogo/{id} inexistente: %d problem+json", r.estado)
+
+	r = enviarMetodo(t, http.MethodDelete, "/api/catalogo/"+idMalFormado, nil)
+	esperar(t, r.estado == http.StatusUnprocessableEntity && r.esProblema(), "DELETE no UUID: %d %s", r.estado, r.cuerpo)
+	rep.agregar("DELETE /api/catalogo/{id} no UUID: %d problem+json", r.estado)
 }
 
 var detalleInterno = regexp.MustCompile(`(?i)goroutine|\.go:\d|select |insert |pgx|sqlstate`)
@@ -620,6 +656,37 @@ func enviarCuerpo(cuerpo map[string]any) (respuesta, error) {
 		return respuesta{}, err
 	}
 	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}, nil
+}
+
+// enviarMetodo envía una request HTTP con método y cuerpo JSON opcional.
+func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) respuesta {
+	t.Helper()
+	var body io.Reader
+	if cuerpo != nil {
+		datos, err := json.Marshal(cuerpo)
+		if err != nil {
+			t.Fatalf("marshal %s %s: %v", metodo, ruta, err)
+		}
+		body = bytes.NewReader(datos)
+	}
+	req, err := http.NewRequest(metodo, apiURL+ruta, body)
+	if err != nil {
+		t.Fatalf("request %s %s: %v", metodo, ruta, err)
+	}
+	if cuerpo != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	cliente := http.Client{Timeout: 15 * time.Second}
+	res, err := cliente.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", metodo, ruta, err)
+	}
+	defer res.Body.Close()
+	leido, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("leer %s %s: %v", metodo, ruta, err)
+	}
+	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}
 }
 
 func decodificar(t *testing.T, r respuesta, destino any) {

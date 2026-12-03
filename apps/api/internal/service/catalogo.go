@@ -119,6 +119,12 @@ type Publicaciones interface {
 	Visibles(ctx context.Context) ([]string, error)
 	// EstaVisible indica si el producto está publicado y visible.
 	EstaVisible(ctx context.Context, productoID string) (bool, error)
+	// CambiarVisibilidad actualiza si el producto está visible en el catálogo.
+	// Devuelve ErrProductoNoEncontrado si no está publicado.
+	CambiarVisibilidad(ctx context.Context, productoID string, visible bool) error
+	// Eliminar quita el producto del catálogo. Devuelve ErrProductoNoEncontrado
+	// si no estaba publicado.
+	Eliminar(ctx context.Context, productoID string) error
 }
 
 // Auditoria registra quién hizo qué en las operaciones que cambian datos del
@@ -256,6 +262,35 @@ func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarPr
 	}
 	c.auditar(ctx, fmt.Sprintf("catalogo.publicar producto_id=%s visible=%t", entrada.ProductoID, entrada.Visible))
 	return armarItem(p, e), nil
+}
+
+// CambiarVisibilidad actualiza si un producto publicado se muestra en el catálogo,
+// audita el cambio y devuelve el detalle actualizado del ítem.
+func (c *Catalogo) CambiarVisibilidad(ctx context.Context, id string, visible bool) (ItemCatalogo, error) {
+	if err := c.publicaciones.CambiarVisibilidad(ctx, id, visible); err != nil {
+		return ItemCatalogo{}, err
+	}
+	c.auditar(ctx, fmt.Sprintf("catalogo.visibilidad producto_id=%s visible=%t", id, visible))
+	p, err := c.productos.ObtenerProducto(ctx, id)
+	if err != nil {
+		return ItemCatalogo{}, err
+	}
+	e, err := c.stock.StockDe(ctx, id)
+	if err != nil {
+		return ItemCatalogo{}, err
+	}
+	item := armarItem(p, e)
+	item.Disponible = visible && e.Stock > 0
+	return item, nil
+}
+
+// EliminarProducto quita un producto publicado del catálogo y registra la auditoría.
+func (c *Catalogo) EliminarProducto(ctx context.Context, id string) error {
+	if err := c.publicaciones.Eliminar(ctx, id); err != nil {
+		return err
+	}
+	c.auditar(ctx, fmt.Sprintf("catalogo.eliminar producto_id=%s", id))
+	return nil
 }
 
 // auditar registra quién hizo qué. Si falla, lo deja en el log y no tumba la operación.
