@@ -1,7 +1,18 @@
+Migraciones goose: up, down a 0 y up de nuevo sin errores
 /healthz: 200
 /readyz: 200
 /api/estado: 200
 /api/docs: 200
+/api/catalogo sin publicaciones: 200, lista vacía
+POST /api/catalogo: 201
+POST /api/catalogo sin visible: 201
+8 POST simultáneos del mismo producto: 1 con 201, 7 con 409 problem+json
+POST /api/catalogo producto ya publicado: 409 problem+json
+POST /api/catalogo producto inexistente: 404 problem+json
+POST /api/catalogo producto_id no UUID: 422 problem+json
+POST /api/catalogo precio (dato de Productos): 422 problem+json
+Columnas propias del catálogo: auditoria.id, auditoria.actor, auditoria.accion, auditoria.fecha, items_catalogo.producto_id, items_catalogo.visible, items_catalogo.creado_en, items_catalogo.actualizado_en
+items_catalogo: 3 publicaciones, 3 visibles
 /api/catalogo: 200, 3 productos vendibles
 /api/catalogo?pagina=2&tamano=2: 200, 1 de 3 productos
 /api/catalogo?categoria=Periféricos: 200, 2 productos
@@ -16,4 +27,5 @@ prod /api/docs: 404
 prod /api/openapi.yaml: 404
 Configuración incompleta (sin DATABASE_URL): código 1
 Stock no disponible: 503 problem+json
-PostgreSQL no disponible: 503
+PostgreSQL sin migraciones: /readyz 503
+PostgreSQL no disponible: /readyz 503

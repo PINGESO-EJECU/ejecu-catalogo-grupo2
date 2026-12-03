@@ -103,6 +103,20 @@ type FuenteStock interface {
 	StockDe(ctx context.Context, productoID string) (Existencia, error)
 }
 
+// Publicaciones guarda qué productos publica el catálogo y si están visibles.
+// Solo guarda el producto_id: los datos del producto son del Servicio de
+// Productos y se piden a su API (dueño único del dato). La implementa
+// store.Postgres.
+type Publicaciones interface {
+	// Publicar guarda la publicación. Devuelve ErrProductoYaEnCatalogo si el
+	// producto ya estaba publicado.
+	Publicar(ctx context.Context, productoID string, visible bool) error
+	// Visibles devuelve los producto_id publicados y visibles.
+	Visibles(ctx context.Context) ([]string, error)
+	// EstaVisible indica si el producto está publicado y visible.
+	EstaVisible(ctx context.Context, productoID string) (bool, error)
+}
+
 // Pagina indica qué parte de la lista se pide. Numero parte en 1.
 type Pagina struct {
 	Numero int
@@ -115,20 +129,30 @@ type Resultado struct {
 	Total int
 }
 
-// Catalogo combina Productos y Stock. No conoce HTTP ni SQL.
+// Catalogo combina las publicaciones propias con Productos y Stock. No conoce
+// HTTP ni SQL.
 type Catalogo struct {
-	productos    FuenteProductos
-	stock        FuenteStock
-	concurrencia int // concurrencia debe ser mayor que 0: con 0 existencias se bloquea y con un valor negativo hace un panic
+	productos     FuenteProductos
+	stock         FuenteStock
+	publicaciones Publicaciones
+	concurrencia  int // concurrencia debe ser mayor que 0: con 0 existencias se bloquea y con un valor negativo hace un panic
 }
 
-// NuevoCatalogo arma el service con sus dos fuentes.
-func NuevoCatalogo(productos FuenteProductos, stock FuenteStock) *Catalogo {
-	return &Catalogo{productos: productos, stock: stock, concurrencia: 8}
+// NuevoCatalogo arma el service con sus dos fuentes y las publicaciones.
+func NuevoCatalogo(productos FuenteProductos, stock FuenteStock, publicaciones Publicaciones) *Catalogo {
+	return &Catalogo{productos: productos, stock: stock, publicaciones: publicaciones, concurrencia: 8}
 }
 
-// Consultar devuelve los productos vendibles (permite_venta y stock mayor a 0), filtrados por categoría si se indica, y la página pedida.
+// Consultar devuelve los productos publicados, visibles y vendibles (permite_venta y stock mayor a 0), filtrados por categoría si se indica, y la página pedida.
 func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) (Resultado, error) {
+	visibles, err := c.publicaciones.Visibles(ctx)
+	if err != nil {
+		return Resultado{}, err
+	}
+	publicados := make(map[string]bool, len(visibles))
+	for _, id := range visibles {
+		publicados[id] = true
+	}
 	productos, err := c.productos.ListarProductos(ctx, FiltroProductos{CategoriaID: filtro.CategoriaID, SoloVendibles: true})
 	if err != nil {
 		return Resultado{}, err
@@ -137,7 +161,7 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 	for _, p := range productos {
 		// permite_venta se revisa aunque Productos ya lo filtre: un producto que no
 		// se puede vender nunca debe llegar al catálogo (modo de falla 5).
-		if p.PermiteVenta && (filtro.Categoria == "" || p.Categoria == filtro.Categoria) {
+		if publicados[p.ID] && p.PermiteVenta && (filtro.Categoria == "" || p.Categoria == filtro.Categoria) {
 			candidatos = append(candidatos, p)
 		}
 	}
@@ -158,8 +182,15 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 	return Resultado{Items: recortar(vendibles, pagina), Total: len(vendibles)}, nil
 }
 
-// Obtener devuelve un producto vendible. Si no existe, no se puede vender o no tiene stock, devuelve ErrProductoNoEncontrado.
+// Obtener devuelve un producto vendible. Si no está publicado y visible, no existe, no se puede vender o no tiene stock, devuelve ErrProductoNoEncontrado.
 func (c *Catalogo) Obtener(ctx context.Context, id string) (ItemCatalogo, error) {
+	visible, err := c.publicaciones.EstaVisible(ctx, id)
+	if err != nil {
+		return ItemCatalogo{}, err
+	}
+	if !visible {
+		return ItemCatalogo{}, ErrProductoNoEncontrado
+	}
 	p, err := c.productos.ObtenerProducto(ctx, id)
 	if err != nil {
 		return ItemCatalogo{}, err
@@ -191,7 +222,9 @@ type EntradaAgregarProducto struct {
 }
 
 // AgregarProducto verifica que el producto exista en Productos, que se pueda vender y
-// que Stock lo conozca, y devuelve el ítem como se verá en el catálogo.
+// que Stock lo conozca, guarda la publicación y devuelve el ítem como se verá en el
+// catálogo. Si el producto ya estaba publicado devuelve ErrProductoYaEnCatalogo: la
+// clave primaria de la tabla lo garantiza aunque lleguen dos pedidos a la vez.
 func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarProducto) (ItemCatalogo, error) {
 	p, err := c.productos.ObtenerProducto(ctx, entrada.ProductoID)
 	if err != nil {
@@ -202,6 +235,9 @@ func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarPr
 	}
 	e, err := c.stock.StockDe(ctx, entrada.ProductoID)
 	if err != nil {
+		return ItemCatalogo{}, err
+	}
+	if err := c.publicaciones.Publicar(ctx, entrada.ProductoID, entrada.Visible); err != nil {
 		return ItemCatalogo{}, err
 	}
 	return armarItem(p, e), nil
