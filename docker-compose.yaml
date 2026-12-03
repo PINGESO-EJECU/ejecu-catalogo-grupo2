@@ -61,6 +61,20 @@ services:
         stock.yaml,
       ]
     ports: ['127.0.0.1:4010:4010']
+  # Identidad falsa SOLO para desarrollo (apps/api/cmd/identidad-dev): sirve el JWKS
+  # y entrega tokens de prueba en GET /dev/token?perfil=admin|operacion. No es parte
+  # de la imagen de la API. Se reemplaza por el servicio de Identidad real.
+  identidad-dev:
+    image: golang:1.26.11-alpine3.23@sha256:db99415e2625ce0ee03eed09edf7f32ae8c58dc399f28cc602a87fe7238119e4
+    profiles: [dev]
+    working_dir: /src/apps/api
+    volumes: ['./apps/api:/src/apps/api:ro']
+    environment:
+      AUTH_ISSUER: ${AUTH_ISSUER:-http://identidad-dev}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-catalogo}
+      GOFLAGS: -buildvcs=false
+    command: [go, run, ./cmd/identidad-dev]
+    ports: ['127.0.0.1:8090:8090']
   mailpit:
     image: axllent/mailpit:v1.31.3@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d
     profiles: [dev]

@@ -199,13 +199,16 @@ type baseDisponible struct{}
 func (baseDisponible) Disponible(context.Context) error { return nil }
 
 func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
+	emisor, validador := identidadDePrueba(t)
+	navegador := debe(t).firmar(emisor.TokenDePerfil("operacion", audienciaPrueba))
+	servicio := debe(t).firmar(emisor.TokenDePerfil("admin", audienciaPrueba))
 	stock := &stockFijo{}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado(), sinAuditoria{}))
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado(), sinAuditoria{}), validador)
 
 	t.Run("desde la cookie, generando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo/"+idTeclado, nil)
-		req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: "jwt-navegador"})
+		req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: navegador})
 		resp := httptest.NewRecorder()
 		mux.ServeHTTP(resp, req)
 
@@ -214,14 +217,14 @@ func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 		if generado == "" {
 			t.Fatal("la API debe generar un X-Request-Id si no viene")
 		}
-		if stock.recibidas.Token != "jwt-navegador" || stock.recibidas.RequestID != generado {
+		if stock.recibidas.Token != navegador || stock.recibidas.RequestID != generado {
 			t.Fatalf("credenciales recibidas por Stock: %+v", stock.recibidas)
 		}
 	})
 
 	t.Run("desde Authorization, propagando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo", nil)
-		req.Header.Set("Authorization", "Bearer jwt-servicio")
+		req.Header.Set("Authorization", "Bearer "+servicio)
 		req.Header.Set("X-Request-Id", "req-externo")
 		resp := httptest.NewRecorder()
 		mux.ServeHTTP(resp, req)
@@ -230,7 +233,7 @@ func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 		if resp.Header().Get("X-Request-Id") != "req-externo" {
 			t.Fatalf("X-Request-Id devuelto: %q", resp.Header().Get("X-Request-Id"))
 		}
-		if stock.recibidas.Token != "jwt-servicio" || stock.recibidas.RequestID != "req-externo" {
+		if stock.recibidas.Token != servicio || stock.recibidas.RequestID != "req-externo" {
 			t.Fatalf("credenciales recibidas por Stock: %+v", stock.recibidas)
 		}
 	})

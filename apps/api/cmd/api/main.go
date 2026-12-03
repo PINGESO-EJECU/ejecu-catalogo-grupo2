@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	api "github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/api"
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/autenticacion"
 	clientestock "github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/clientes/stock"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/store"
@@ -22,14 +23,14 @@ func main() {
 	// Logs JSON a stdout; todos llevan servicio y version (DAS, sección 8).
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("servicio", "catalogo", "version", version))
 	if len(os.Args) > 1 && os.Args[1] == "openapi" {
-		documento, err := api.Registrar(http.NewServeMux(), "dev", nil, nil).OpenAPI().YAML()
+		documento, err := api.Registrar(http.NewServeMux(), "dev", nil, nil, nil).OpenAPI().YAML()
 		if err != nil {
 			panic(err)
 		}
 		fmt.Print(string(documento))
 		return
 	}
-	for _, nombre := range []string{"API_PORT", "API_ENV", "DATABASE_URL", "AUTH_JWKS_URL", "FRONTEND_URL", "STOCK_URL", "TZ"} {
+	for _, nombre := range []string{"API_PORT", "API_ENV", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "STOCK_URL", "TZ"} {
 		if os.Getenv(nombre) == "" {
 			slog.Error("Falta configuración", "variable", nombre)
 			os.Exit(1)
@@ -58,12 +59,19 @@ func main() {
 		slog.Error("STOCK_URL inválida")
 		os.Exit(1)
 	}
+	// Si el JWKS no responde ahora, la API arranca igual y rechaza los tokens (401)
+	// hasta que responda.
+	validador, err := autenticacion.Nuevo(ctx, os.Getenv("AUTH_JWKS_URL"), os.Getenv("AUTH_ISSUER"), os.Getenv("AUTH_AUDIENCE"))
+	if err != nil {
+		slog.Error("AUTH_JWKS_URL inválida")
+		os.Exit(1)
+	}
 	// Productos sigue simulado hasta tener su cliente. La base del catálogo solo
 	// guarda qué productos se publican; los datos del producto son de Productos.
 	db := store.Postgres{Pool: pool}
 	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, fuenteStock, db, db)
 	mux := http.NewServeMux()
-	api.Registrar(mux, entorno, db, catalogo)
+	api.Registrar(mux, entorno, db, catalogo, validador)
 	servidor := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
