@@ -11,6 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const actualizarVisibilidad = `-- name: ActualizarVisibilidad :execrows
+UPDATE items_catalogo
+SET visible = $2, actualizado_en = now()
+WHERE producto_id = $1
+`
+
+type ActualizarVisibilidadParams struct {
+	ProductoID pgtype.UUID
+	Visible    bool
+}
+
+func (q *Queries) ActualizarVisibilidad(ctx context.Context, arg ActualizarVisibilidadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, actualizarVisibilidad, arg.ProductoID, arg.Visible)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eliminarPublicacion = `-- name: EliminarPublicacion :execrows
+DELETE FROM items_catalogo
+WHERE producto_id = $1
+`
+
+func (q *Queries) EliminarPublicacion(ctx context.Context, productoID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, eliminarPublicacion, productoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listarVisibles = `-- name: ListarVisibles :many
 SELECT producto_id
 FROM items_catalogo

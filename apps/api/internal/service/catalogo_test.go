@@ -130,6 +130,32 @@ func (p *publicacionesFalsas) EstaVisible(_ context.Context, id string) (bool, e
 	return p.visibles[id], p.err
 }
 
+func (p *publicacionesFalsas) CambiarVisibilidad(_ context.Context, id string, visible bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.err != nil {
+		return p.err
+	}
+	if _, ok := p.visibles[id]; !ok {
+		return service.ErrProductoNoEncontrado
+	}
+	p.visibles[id] = visible
+	return nil
+}
+
+func (p *publicacionesFalsas) Eliminar(_ context.Context, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.err != nil {
+		return p.err
+	}
+	if _, ok := p.visibles[id]; !ok {
+		return service.ErrProductoNoEncontrado
+	}
+	delete(p.visibles, id)
+	return nil
+}
+
 func stockCompleto() *stockFijo {
 	return &stockFijo{stock: map[string]int64{idTeclado: 15, idMouse: 32, idHub: 8}}
 }
@@ -484,5 +510,38 @@ func TestAgregarProductoNoFallaSiLaAuditoriaFalla(t *testing.T) {
 	item, err := catalogo.AgregarProducto(context.Background(), service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true})
 	if err != nil || item.ID != idTeclado {
 		t.Fatalf("la publicación no debe fallar por la auditoría: %+v, err=%v", item, err)
+	}
+}
+
+func TestCambiarVisibilidadYEliminar(t *testing.T) {
+	ctx := context.Background()
+	publicaciones := publicados(idTeclado, idMouse)
+	auditoria := &auditoriaFalsa{}
+	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicaciones, auditoria)
+
+	item, err := catalogo.CambiarVisibilidad(ctx, idTeclado, false)
+	if err != nil || item.ID != idTeclado || item.Disponible {
+		t.Fatalf("cambiar visibilidad a false: %+v, err=%v", item, err)
+	}
+	if _, err := catalogo.Obtener(ctx, idTeclado); !errors.Is(err, service.ErrProductoNoEncontrado) {
+		t.Fatalf("producto oculto no debe verse en Obtener: %v", err)
+	}
+
+	if err := catalogo.EliminarProducto(ctx, idMouse); err != nil {
+		t.Fatalf("error al eliminar mouse: %v", err)
+	}
+	if err := catalogo.EliminarProducto(ctx, idMouse); !errors.Is(err, service.ErrProductoNoEncontrado) {
+		t.Fatalf("eliminar dos veces debe devolver ErrProductoNoEncontrado, obtenido %v", err)
+	}
+	if _, err := catalogo.CambiarVisibilidad(ctx, idNoExiste, true); !errors.Is(err, service.ErrProductoNoEncontrado) {
+		t.Fatalf("cambiar visibilidad de inexistente debe devolver ErrProductoNoEncontrado, obtenido %v", err)
+	}
+
+	esperados := []string{
+		"anonimo | catalogo.visibilidad producto_id=" + idTeclado + " visible=false",
+		"anonimo | catalogo.eliminar producto_id=" + idMouse,
+	}
+	if fmt.Sprint(auditoria.registros) != fmt.Sprint(esperados) {
+		t.Fatalf("auditoría registrada:\n%v\nse esperaba:\n%v", auditoria.registros, esperados)
 	}
 }

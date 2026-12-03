@@ -82,6 +82,8 @@ func pedirCon(mux *http.ServeMux, metodo, ruta, token, cuerpo string) *httptest.
 // TestAccesoPorRol es la matriz de acceso del modo de falla 18: por cada perfil y
 // endpoint, el estado esperado.
 func TestAccesoPorRol(t *testing.T) {
+	const idMouse = "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d"
+
 	emisor, validador := identidadDePrueba(t)
 	otraLlave, err := emisorprueba.Nuevo(emisorPrueba)
 	if err != nil {
@@ -89,7 +91,7 @@ func TestAccesoPorRol(t *testing.T) {
 	}
 	permisosAdmin := emisorprueba.Perfiles["admin"]
 	auditoria := &auditoriaEnMemoria{}
-	publicadas := &publicaciones{visibles: map[string]bool{idTeclado: true}}
+	publicadas := &publicaciones{visibles: map[string]bool{idTeclado: true, idMouse: true}}
 	mux := http.NewServeMux()
 	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{}, publicadas, auditoria), validador)
 
@@ -108,20 +110,22 @@ func TestAccesoPorRol(t *testing.T) {
 		{"GET /api/catalogo/{id}", http.MethodGet, "/api/catalogo/" + idTeclado, ""},
 		{"GET /api/categorias", http.MethodGet, "/api/categorias", ""},
 		{"POST /api/catalogo", http.MethodPost, "/api/catalogo", `{"producto_id":"` + idHub + `"}`},
+		{"PATCH /api/catalogo/{id}", http.MethodPatch, "/api/catalogo/" + idMouse, `{"visible":false}`},
+		{"DELETE /api/catalogo/{id}", http.MethodDelete, "/api/catalogo/" + idMouse, ""},
 	}
 	// Estados por endpoint, en el orden de `endpoints`.
 	matriz := []struct {
 		perfil  string
-		estados [4]int
+		estados [6]int
 	}{
-		{"admin", [4]int{200, 200, 200, 201}},
-		{"operacion", [4]int{200, 200, 200, 403}},
-		{"sin-permisos", [4]int{403, 403, 403, 403}},
-		{"sin token", [4]int{401, 401, 401, 401}},
-		{"token expirado", [4]int{401, 401, 401, 401}},
-		{"firma de otra llave", [4]int{401, 401, 401, 401}},
-		{"otra audiencia", [4]int{401, 401, 401, 401}},
-		{"no es un JWT", [4]int{401, 401, 401, 401}},
+		{"admin", [6]int{200, 200, 200, 201, 200, 204}},
+		{"operacion", [6]int{200, 200, 200, 403, 403, 403}},
+		{"sin-permisos", [6]int{403, 403, 403, 403, 403, 403}},
+		{"sin token", [6]int{401, 401, 401, 401, 401, 401}},
+		{"token expirado", [6]int{401, 401, 401, 401, 401, 401}},
+		{"firma de otra llave", [6]int{401, 401, 401, 401, 401, 401}},
+		{"otra audiencia", [6]int{401, 401, 401, 401, 401, 401}},
+		{"no es un JWT", [6]int{401, 401, 401, 401, 401, 401}},
 	}
 	for _, fila := range matriz {
 		for i, e := range endpoints {
@@ -135,8 +139,9 @@ func TestAccesoPorRol(t *testing.T) {
 		}
 	}
 
-	// La auditoría del POST usa el `sub` del token como actor, no "anonimo".
-	if len(auditoria.actores) != 1 || auditoria.actores[0] != emisorprueba.Sujetos["admin"] {
+	// La auditoría del POST, PATCH y DELETE usa el `sub` del token como actor, no "anonimo".
+	adminSub := emisorprueba.Sujetos["admin"]
+	if len(auditoria.actores) != 3 || auditoria.actores[0] != adminSub || auditoria.actores[1] != adminSub || auditoria.actores[2] != adminSub {
 		t.Fatalf("actores auditados: %v", auditoria.actores)
 	}
 }

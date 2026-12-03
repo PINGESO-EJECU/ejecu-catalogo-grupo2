@@ -18,6 +18,26 @@ components:
         - id
         - nombre
       type: object
+    EntradaActualizarVisibilidadCatalogoBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/api/schemas/EntradaActualizarVisibilidadCatalogoBody.json
+          format: uri
+          readOnly: true
+          type: string
+        visible:
+          description: Indica si el producto queda visible en el catálogo
+          examples:
+            - false
+          type:
+            - boolean
+            - "null"
+      required:
+        - visible
+      type: object
     EntradaAgregarProductoCatalogoBody:
       additionalProperties: false
       properties:
@@ -385,6 +405,64 @@ paths:
         - Catálogo
       x-permiso: catalogo:administrar
   /api/catalogo/{id}:
+    delete:
+      description: Quita un producto publicado del catálogo vendible.
+      operationId: eliminar-item-catalogo
+      parameters:
+        - description: Identificador único del producto (UUID)
+          example: 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Identificador único del producto (UUID)
+            examples:
+              - 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Eliminar producto del catálogo
+      tags:
+        - Catálogo
+      x-permiso: catalogo:administrar
     get:
       description: Obtiene los detalles comerciales y el stock de un producto vendible. Responde 404 si el producto no existe, no se puede vender o no tiene stock.
       operationId: obtener-item-catalogo
@@ -447,6 +525,80 @@ paths:
       tags:
         - Catálogo
       x-permiso: catalogo:operar
+    patch:
+      description: Actualiza si un producto ya publicado en el catálogo está visible para la venta.
+      operationId: actualizar-visibilidad-catalogo
+      parameters:
+        - description: Identificador único del producto (UUID)
+          example: 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Identificador único del producto (UUID)
+            examples:
+              - 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntradaActualizarVisibilidadCatalogoBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemCatalogo"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Cambiar visibilidad de un producto en catálogo
+      tags:
+        - Catálogo
+      x-permiso: catalogo:administrar
   /api/categorias:
     get:
       description: Retorna las categorías de productos disponibles.

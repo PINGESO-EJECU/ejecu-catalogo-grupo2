@@ -14,5 +14,14 @@ SELECT producto_id, visible, creado_en, actualizado_en
 FROM items_catalogo
 WHERE producto_id = $1;
 
+-- name: ActualizarVisibilidad :execrows
+UPDATE items_catalogo
+SET visible = $2, actualizado_en = now()
+WHERE producto_id = $1;
+
+-- name: EliminarPublicacion :execrows
+DELETE FROM items_catalogo
+WHERE producto_id = $1;
+
 -- name: VerificarEsquema :exec
 SELECT 1 FROM items_catalogo LIMIT 0;
