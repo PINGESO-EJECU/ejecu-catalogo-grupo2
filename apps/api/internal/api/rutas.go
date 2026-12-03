@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/autenticacion"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/sesion"
 	"github.com/danielgtaylor/huma/v2"
@@ -14,7 +15,9 @@ import (
 type Disponibilidad interface{ Disponible(context.Context) error }
 type Salida struct{ Body service.Estado }
 
-func Registrar(mux *http.ServeMux, entorno string, db Disponibilidad, catalogo *service.Catalogo) huma.API {
+// Registrar publica la API en el mux. validador valida el JWT de las operaciones con
+// x-permiso; si es nil, esas operaciones responden 401 (falla cerrada).
+func Registrar(mux *http.ServeMux, entorno string, db Disponibilidad, catalogo *service.Catalogo, validador *autenticacion.Validador) huma.API {
 	config := huma.DefaultConfig("Catálogo", "0.1.0")
 	config.OpenAPIPath = "/api/openapi"
 	config.DocsPath = "/api/docs"
@@ -40,8 +43,10 @@ func Registrar(mux *http.ServeMux, entorno string, db Disponibilidad, catalogo *
 		},
 	}
 	servidor := humago.New(mux, config)
-	// Debe registrarse antes que las operaciones: Huma toma los middlewares al registrar.
-	servidor.UseMiddleware(credenciales, registrarRequest(slog.Default()))
+	// Deben registrarse antes que las operaciones: Huma toma los middlewares al
+	// registrar. El orden importa: credenciales lee el token, registrarRequest envuelve
+	// todo lo que sigue (incluidos los 401 y 403) y autorizar decide el acceso.
+	servidor.UseMiddleware(credenciales, registrarRequest(slog.Default()), autorizar(servidor, validador))
 
 	huma.Register(servidor, huma.Operation{OperationID: "estado-catalogo", Method: http.MethodGet, Path: "/api/estado", Summary: "Estado de la plantilla, sin datos de negocio"}, func(ctx context.Context, entrada *struct{}) (*Salida, error) {
 		return &Salida{Body: service.ConsultarEstado()}, nil

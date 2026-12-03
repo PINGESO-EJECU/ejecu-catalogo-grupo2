@@ -36,6 +36,20 @@ func (s *stockFijo) StockDe(ctx context.Context, id string) (service.Existencia,
 	return service.Existencia{Stock: 10, ActualizadoEn: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}, nil
 }
 
+func (s *stockFijo) Existencias(ctx context.Context, ids []string) (map[string]service.Existencia, error) {
+	s.mu.Lock()
+	s.recibidas = sesion.De(ctx)
+	s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	resultado := make(map[string]service.Existencia, len(ids))
+	for _, id := range ids {
+		resultado[id] = service.Existencia{Stock: 10, ActualizadoEn: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}
+	}
+	return resultado, nil
+}
+
 // publicaciones simula la tabla items_catalogo en memoria.
 type publicaciones struct {
 	mu       sync.Mutex
@@ -219,13 +233,16 @@ type baseDisponible struct{}
 func (baseDisponible) Disponible(context.Context) error { return nil }
 
 func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
+	emisor, validador := identidadDePrueba(t)
+	navegador := debe(t).firmar(emisor.TokenDePerfil("operacion", audienciaPrueba))
+	servicio := debe(t).firmar(emisor.TokenDePerfil("admin", audienciaPrueba))
 	stock := &stockFijo{}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado(), sinAuditoria{}))
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado(), sinAuditoria{}), validador)
 
 	t.Run("desde la cookie, generando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo/"+idTeclado, nil)
-		req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: "jwt-navegador"})
+		req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: navegador})
 		resp := httptest.NewRecorder()
 		mux.ServeHTTP(resp, req)
 
@@ -234,14 +251,14 @@ func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 		if generado == "" {
 			t.Fatal("la API debe generar un X-Request-Id si no viene")
 		}
-		if stock.recibidas.Token != "jwt-navegador" || stock.recibidas.RequestID != generado {
+		if stock.recibidas.Token != navegador || stock.recibidas.RequestID != generado {
 			t.Fatalf("credenciales recibidas por Stock: %+v", stock.recibidas)
 		}
 	})
 
 	t.Run("desde Authorization, propagando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo", nil)
-		req.Header.Set("Authorization", "Bearer jwt-servicio")
+		req.Header.Set("Authorization", "Bearer "+servicio)
 		req.Header.Set("X-Request-Id", "req-externo")
 		resp := httptest.NewRecorder()
 		mux.ServeHTTP(resp, req)
@@ -250,7 +267,7 @@ func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 		if resp.Header().Get("X-Request-Id") != "req-externo" {
 			t.Fatalf("X-Request-Id devuelto: %q", resp.Header().Get("X-Request-Id"))
 		}
-		if stock.recibidas.Token != "jwt-servicio" || stock.recibidas.RequestID != "req-externo" {
+		if stock.recibidas.Token != servicio || stock.recibidas.RequestID != "req-externo" {
 			t.Fatalf("credenciales recibidas por Stock: %+v", stock.recibidas)
 		}
 	})
