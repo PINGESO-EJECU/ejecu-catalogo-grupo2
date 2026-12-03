@@ -22,11 +22,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/autenticacion/emisorprueba"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -50,13 +53,19 @@ const (
 	idMalFormado = "prod-101"
 	// publicacionesConcurrentes intentan publicar el mismo producto a la vez.
 	publicacionesConcurrentes = 8
+
+	// Emisor y audiencia del JWT que valida la API (AUTH_ISSUER, AUTH_AUDIENCE).
+	emisorJWT    = "http://identidad.e2e"
+	audienciaJWT = "catalogo"
 )
 
-// stockFalso responde GET /api/v1/existencias/{id} como el Servicio de Stock
-// (contracts/externos/stock.yaml) y guarda las credenciales que recibe.
+// stockFalso responde como el Servicio de Stock (contracts/externos/stock.yaml)
+// GET /api/v1/existencias/{id} y el listado paginado GET /api/v1/existencias, y
+// guarda las credenciales y las páginas que recibe.
 type stockFalso struct {
 	mu        sync.Mutex
 	recibidas []credenciales
+	paginas   []string
 }
 
 type credenciales struct{ autorizacion, requestID string }
@@ -65,10 +74,32 @@ var rutaStock = regexp.MustCompile(`^/api/v1/existencias/([0-9a-f-]{36})$`)
 
 var existencias = map[string]int{idTeclado: 15, idMouse: 32, idHub: 8}
 
+// listadoStock es el listado que entrega el stockFalso: 150 existencias de otros
+// productos y al final las del catálogo, para que la API tenga que pedir dos
+// páginas de 100 para encontrarlas.
+var listadoStock = func() []map[string]any {
+	var listado []map[string]any
+	for i := range 150 {
+		listado = append(listado, existencia(fmt.Sprintf("10000000-0000-4000-8000-%012d", i), 1))
+	}
+	for _, id := range []string{idTeclado, idMouse, idHub} {
+		listado = append(listado, existencia(id, existencias[id]))
+	}
+	return listado
+}()
+
+func existencia(id string, cantidad int) map[string]any {
+	return map[string]any{"producto_id": id, "cantidad": cantidad, "version": 1, "actualizado_en": "2026-11-22T12:00:00Z"}
+}
+
 func (s *stockFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.recibidas = append(s.recibidas, credenciales{r.Header.Get("Authorization"), r.Header.Get("X-Request-Id")})
 	s.mu.Unlock()
+	if r.URL.Path == "/api/v1/existencias" {
+		s.listar(w, r)
+		return
+	}
 	m := rutaStock.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		http.NotFound(w, r)
@@ -82,24 +113,74 @@ func (s *stockFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"producto_id":    m[1],
-		"cantidad":       stock,
-		"version":        1,
-		"actualizado_en": "2026-11-22T12:00:00Z",
-	})
+	_ = json.NewEncoder(w).Encode(existencia(m[1], stock))
+}
+
+// listar responde una página del listado según `limite` y `desplazamiento`.
+func (s *stockFalso) listar(w http.ResponseWriter, r *http.Request) {
+	limite, err1 := strconv.Atoi(r.URL.Query().Get("limite"))
+	desde, err2 := strconv.Atoi(r.URL.Query().Get("desplazamiento"))
+	if err1 != nil || err2 != nil || limite < 1 || limite > 100 || desde < 0 {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = io.WriteString(w, `{"title":"Unprocessable Entity","status":422}`)
+		return
+	}
+	s.mu.Lock()
+	s.paginas = append(s.paginas, fmt.Sprintf("limite=%d desplazamiento=%d", limite, desde))
+	s.mu.Unlock()
+	datos := []map[string]any{}
+	if desde < len(listadoStock) {
+		datos = listadoStock[desde:min(desde+limite, len(listadoStock))]
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"datos": datos, "total": len(listadoStock)})
 }
 
 func (s *stockFalso) reiniciar() {
 	s.mu.Lock()
 	s.recibidas = nil
+	s.paginas = nil
 	s.mu.Unlock()
+}
+
+func (s *stockFalso) paginasPedidas() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.paginas)
 }
 
 func (s *stockFalso) copia() []credenciales {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]credenciales(nil), s.recibidas...)
+}
+
+// identidadFalsa hace de servicio de Identidad: sirve el JWKS (AUTH_JWKS_URL) y
+// firma los tokens de cada perfil. tokens["admin"] es el que usan pedir y enviar
+// por defecto.
+var (
+	jwksURL string
+	tokens  = map[string]string{}
+)
+
+func identidadFalsa(t *testing.T) {
+	t.Helper()
+	emisor, err := emisorprueba.Nuevo(emisorJWT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	servidor := httptest.NewServer(emisor)
+	t.Cleanup(servidor.Close)
+	jwksURL = servidor.URL + "/.well-known/jwks.json"
+	for perfil := range emisorprueba.Perfiles {
+		if tokens[perfil], err = emisor.TokenDePerfil(perfil, audienciaJWT); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tokens["expirado"], err = emisor.Token(emisorprueba.Sujetos["admin"], audienciaJWT, emisorprueba.Perfiles["admin"], -time.Minute); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // reporte junta las líneas deterministas que se comparan con el golden.
@@ -121,6 +202,7 @@ func TestCatalogo(t *testing.T) {
 	stock := &stockFalso{}
 	servidorStock := httptest.NewServer(stock)
 	t.Cleanup(servidorStock.Close)
+	identidadFalsa(t)
 
 	api := arrancar(t, binario, entorno("test", db, servidorStock.URL))
 	for _, ruta := range []string{"/healthz", "/readyz", "/api/estado", "/api/docs"} {
@@ -133,6 +215,7 @@ func TestCatalogo(t *testing.T) {
 		}
 		rep.agregar("%s: %d", ruta, r.estado)
 	}
+	revisarAcceso(t, &rep)
 	publicar(t, &rep)
 	revisarTabla(t, ctx, db, &rep)
 	revisarCatalogo(t, stock, &rep)
@@ -202,6 +285,43 @@ func migrar(t *testing.T, db string, rep *reporte) {
 		t.Fatalf("goose up después de down: %v", err)
 	}
 	rep.agregar("Migraciones goose: up, down a 0 y up de nuevo sin errores")
+}
+
+// revisarAcceso cubre el modo de falla 18 con el binario real: sin token o con
+// un token inválido responde 401, y sin el permiso de la operación, 403.
+func revisarAcceso(t *testing.T, rep *reporte) {
+	t.Helper()
+	casos := []struct {
+		caso         string
+		metodo, auth string
+		estado       int
+	}{
+		{"GET /api/catalogo sin token", http.MethodGet, "", http.StatusUnauthorized},
+		{"GET /api/catalogo con token expirado", http.MethodGet, "Bearer " + tokens["expirado"], http.StatusUnauthorized},
+		{"GET /api/catalogo perfil operacion", http.MethodGet, "Bearer " + tokens["operacion"], http.StatusOK},
+		{"POST /api/catalogo perfil operacion", http.MethodPost, "Bearer " + tokens["operacion"], http.StatusForbidden},
+		{"GET /api/catalogo perfil sin-permisos", http.MethodGet, "Bearer " + tokens["sin-permisos"], http.StatusForbidden},
+	}
+	for _, c := range casos {
+		var r respuesta
+		if c.metodo == http.MethodPost {
+			var err error
+			r, err = enviarComo(c.auth, map[string]any{"producto_id": idTeclado})
+			if err != nil {
+				t.Fatalf("%s: %v", c.caso, err)
+			}
+		} else {
+			r = pedir(t, "/api/catalogo", map[string]string{"Authorization": c.auth})
+		}
+		esperar(t, r.estado == c.estado, "%s: %d %s", c.caso, r.estado, r.cuerpo)
+		if r.estado >= 400 {
+			esperar(t, r.esProblema(), "%s: Content-Type %q", c.caso, r.tipo)
+			esperar(t, !detalleInterno.Match(r.cuerpo), "el error expone detalles internos: %s", r.cuerpo)
+			rep.agregar("%s: %d problem+json", c.caso, r.estado)
+		} else {
+			rep.agregar("%s: %d", c.caso, r.estado)
+		}
+	}
 }
 
 // publicar arma el catálogo por la API, como lo haría un administrador, y prueba
@@ -386,13 +506,24 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	esperar(t, r.estado == http.StatusOK && len(categorias) > 0, "categorías: %d %v", r.estado, categorias)
 	rep.agregar("/api/categorias: %d, %d categorías", r.estado, len(categorias))
 
+	// El catálogo pide el stock con el listado paginado de Stock (de a 100), no con
+	// una llamada por producto, y también reenvía el JWT y el X-Request-Id.
+	stock.reiniciar()
+	r = pedir(t, "/api/catalogo", map[string]string{"X-Request-Id": "e2e-listado"})
+	esperar(t, r.estado == http.StatusOK, "catálogo: %d", r.estado)
+	paginas := stock.paginasPedidas()
+	esperar(t, slices.Equal(paginas, []string{"limite=100 desplazamiento=0", "limite=100 desplazamiento=100"}), "páginas pedidas a Stock: %v", paginas)
+	listados := stock.copia()
+	esperar(t, len(listados) == 2 && listados[0] == credenciales{"Bearer " + tokens["admin"], "e2e-listado"}, "Stock recibió %+v", listados)
+	rep.agregar("Listado de Stock: %d páginas de 100 para encontrar los %d productos, sin consultas por producto", len(paginas), len(existencias))
+
 	// Modo de falla 17: el JWT y el X-Request-Id llegan a Stock.
 	stock.reiniciar()
-	r = pedir(t, "/api/catalogo/"+idTeclado, map[string]string{"Cookie": "sesion=jwt-e2e", "X-Request-Id": "e2e-req-1"})
+	r = pedir(t, "/api/catalogo/"+idTeclado, map[string]string{"Cookie": "sesion=" + tokens["operacion"], "X-Request-Id": "e2e-req-1"})
 	esperar(t, r.estado == http.StatusOK, "detalle con sesión: %d", r.estado)
 	esperar(t, r.encabezados.Get("X-Request-Id") == "e2e-req-1", "X-Request-Id devuelto %q", r.encabezados.Get("X-Request-Id"))
 	recibidas := stock.copia()
-	esperar(t, len(recibidas) == 1 && recibidas[0] == credenciales{"Bearer jwt-e2e", "e2e-req-1"}, "Stock recibió %+v", recibidas)
+	esperar(t, len(recibidas) == 1 && recibidas[0] == credenciales{"Bearer " + tokens["operacion"], "e2e-req-1"}, "Stock recibió %+v", recibidas)
 	rep.agregar("Reenvío a Stock: Bearer y X-Request-Id propagados")
 }
 
@@ -452,7 +583,9 @@ func entorno(api, db, stockURL string) map[string]string {
 		"API_ENV":       api,
 		"API_PORT":      "8080",
 		"DATABASE_URL":  db,
-		"AUTH_JWKS_URL": "http://identidad.invalid/jwks",
+		"AUTH_JWKS_URL": jwksURL,
+		"AUTH_ISSUER":   emisorJWT,
+		"AUTH_AUDIENCE": audienciaJWT,
 		"FRONTEND_URL":  "http://localhost:5120",
 		"STOCK_URL":     stockURL,
 		"TZ":            "America/Santiago",
@@ -467,7 +600,7 @@ func entorno(api, db, stockURL string) map[string]string {
 // API, más las indicadas.
 func variables(e map[string]string) []string {
 	propias := map[string]bool{"GOCOVERDIR": true}
-	for _, n := range []string{"API_ENV", "API_PORT", "DATABASE_URL", "AUTH_JWKS_URL", "FRONTEND_URL", "STOCK_URL", "TZ"} {
+	for _, n := range []string{"API_ENV", "API_PORT", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "STOCK_URL", "TZ"} {
 		propias[n] = true
 	}
 	var salida []string
@@ -577,8 +710,16 @@ func pedir(t *testing.T, ruta string, encabezados map[string]string) respuesta {
 	if err != nil {
 		t.Fatalf("request %s: %v", ruta, err)
 	}
+	// Sin credenciales explícitas va el token admin. Una Authorization vacía
+	// prueba la request sin token.
+	_, conAuth := encabezados["Authorization"]
+	if _, conCookie := encabezados["Cookie"]; !conAuth && !conCookie {
+		req.Header.Set("Authorization", "Bearer "+tokens["admin"])
+	}
 	for n, v := range encabezados {
-		req.Header.Set(n, v)
+		if v != "" {
+			req.Header.Set(n, v)
+		}
 	}
 	cliente := http.Client{Timeout: 15 * time.Second}
 	res, err := cliente.Do(req)
@@ -603,14 +744,28 @@ func enviar(t *testing.T, cuerpo map[string]any) respuesta {
 	return r
 }
 
-// enviarCuerpo es enviar sin testing.T, para usarlo desde otras goroutines.
+// enviarCuerpo es enviar sin testing.T, para usarlo desde otras goroutines. Usa
+// el token admin.
 func enviarCuerpo(cuerpo map[string]any) (respuesta, error) {
+	return enviarComo("Bearer "+tokens["admin"], cuerpo)
+}
+
+// enviarComo hace POST /api/catalogo con la Authorization dada.
+func enviarComo(autorizacion string, cuerpo map[string]any) (respuesta, error) {
 	datos, err := json.Marshal(cuerpo)
 	if err != nil {
 		return respuesta{}, err
 	}
+	req, err := http.NewRequest(http.MethodPost, apiURL+"/api/catalogo", bytes.NewReader(datos))
+	if err != nil {
+		return respuesta{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if autorizacion != "" {
+		req.Header.Set("Authorization", autorizacion)
+	}
 	cliente := http.Client{Timeout: 15 * time.Second}
-	res, err := cliente.Post(apiURL+"/api/catalogo", "application/json", bytes.NewReader(datos))
+	res, err := cliente.Do(req)
 	if err != nil {
 		return respuesta{}, err
 	}

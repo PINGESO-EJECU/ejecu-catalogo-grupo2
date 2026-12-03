@@ -3,6 +3,7 @@ package sesion_test
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"testing"
 
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/sesion"
@@ -29,7 +30,7 @@ func TestTokenDe(t *testing.T) {
 }
 
 func TestCredencialesEnContexto(t *testing.T) {
-	if c := sesion.De(context.Background()); c != (sesion.Credenciales{}) {
+	if c := sesion.De(context.Background()); !reflect.DeepEqual(c, sesion.Credenciales{}) {
 		t.Fatalf("un contexto sin credenciales debe devolver valores vacíos, obtenido %+v", c)
 	}
 	ctx := sesion.Con(context.Background(), sesion.Credenciales{Token: "t", RequestID: "r"})

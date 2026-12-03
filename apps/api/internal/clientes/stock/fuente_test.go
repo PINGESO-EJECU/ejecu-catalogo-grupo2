@@ -2,10 +2,14 @@ package stock_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,5 +127,134 @@ func TestStockDeConIdInvalido(t *testing.T) {
 	}
 	if llamado {
 		t.Fatal("no debe llamar a Stock con un id que no es UUID")
+	}
+}
+
+// listadoStock simula GET /api/v1/existencias con `total` productos numerados
+// (idDe(i) tiene cantidad i) y guarda cada página pedida.
+type listadoStock struct {
+	mu           sync.Mutex
+	total        int
+	paginas      []string
+	autorizacion string
+}
+
+func idDe(i int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", i) }
+
+func (l *listadoStock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/api/v1/existencias" {
+		http.NotFound(w, r)
+		return
+	}
+	limite, _ := strconv.Atoi(r.URL.Query().Get("limite"))
+	desde, _ := strconv.Atoi(r.URL.Query().Get("desplazamiento"))
+	l.mu.Lock()
+	l.paginas = append(l.paginas, fmt.Sprintf("limite=%d desplazamiento=%d", limite, desde))
+	l.autorizacion = r.Header.Get("Authorization")
+	l.mu.Unlock()
+	datos := []map[string]any{}
+	for i := desde; i < min(desde+limite, l.total); i++ {
+		datos = append(datos, map[string]any{"producto_id": idDe(i), "cantidad": i, "version": 1, "actualizado_en": "2026-11-22T12:00:00Z"})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"datos": datos, "total": l.total})
+}
+
+func TestExistenciasRecorreLasPaginasDeA100(t *testing.T) {
+	listado := &listadoStock{total: 250}
+	fuente := servidorStock(t, listado.ServeHTTP)
+	desconocido := "00000000-0000-4000-8000-999999999999"
+	enMayusculas := strings.ToUpper(idDe(249))
+	ctx := sesion.Con(context.Background(), sesion.Credenciales{Token: "jwt-prueba"})
+
+	existencias, err := fuente.Existencias(ctx, []string{idDe(5), idDe(150), enMayusculas, desconocido})
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	esperadas := []string{"limite=100 desplazamiento=0", "limite=100 desplazamiento=100", "limite=100 desplazamiento=200"}
+	if fmt.Sprint(listado.paginas) != fmt.Sprint(esperadas) {
+		t.Fatalf("páginas pedidas: %v", listado.paginas)
+	}
+	if len(existencias) != 3 || existencias[idDe(5)].Stock != 5 || existencias[idDe(150)].Stock != 150 || existencias[enMayusculas].Stock != 249 {
+		t.Fatalf("existencias: %+v", existencias)
+	}
+	if _, ok := existencias[desconocido]; ok {
+		t.Fatal("un id que Stock no lista no debe venir en el mapa")
+	}
+	if !existencias[idDe(5)].ActualizadoEn.Equal(time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("actualizado_en: %v", existencias[idDe(5)].ActualizadoEn)
+	}
+	if listado.autorizacion != "Bearer jwt-prueba" {
+		t.Fatalf("no se reenvió el JWT: %q", listado.autorizacion)
+	}
+}
+
+func TestExistenciasParaApenasEncuentraTodos(t *testing.T) {
+	listado := &listadoStock{total: 1000}
+	fuente := servidorStock(t, listado.ServeHTTP)
+
+	if _, err := fuente.Existencias(context.Background(), []string{idDe(3), idDe(99)}); err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if len(listado.paginas) != 1 {
+		t.Fatalf("con todos los ids en la primera página no hay que pedir más: %v", listado.paginas)
+	}
+}
+
+func TestExistenciasSinIdsNoLlamaAStock(t *testing.T) {
+	listado := &listadoStock{total: 10}
+	fuente := servidorStock(t, listado.ServeHTTP)
+
+	existencias, err := fuente.Existencias(context.Background(), nil)
+	if err != nil || len(existencias) != 0 || len(listado.paginas) != 0 {
+		t.Fatalf("existencias=%v err=%v páginas=%v", existencias, err, listado.paginas)
+	}
+}
+
+func TestExistenciasNoQuedaEnCicloConUnaPaginaVacia(t *testing.T) {
+	var paginas int
+	fuente := servidorStock(t, func(w http.ResponseWriter, r *http.Request) {
+		paginas++
+		// total dice 1000, pero la página viene vacía (o null).
+		responder(http.StatusOK, `{"datos":null,"total":1000}`)(w, r)
+	})
+
+	existencias, err := fuente.Existencias(context.Background(), []string{idDe(1)})
+	if err != nil || len(existencias) != 0 || paginas != 1 {
+		t.Fatalf("existencias=%v err=%v páginas=%d", existencias, err, paginas)
+	}
+}
+
+func TestExistenciasTraduceErrores(t *testing.T) {
+	casos := []struct {
+		estado   int
+		esperado error
+	}{
+		{http.StatusUnauthorized, service.ErrNoAutenticado},
+		{http.StatusForbidden, service.ErrSinPermiso},
+		{http.StatusUnprocessableEntity, service.ErrDependenciaNoDisponible},
+		{http.StatusInternalServerError, service.ErrDependenciaNoDisponible},
+		{http.StatusServiceUnavailable, service.ErrDependenciaNoDisponible},
+	}
+	for _, caso := range casos {
+		t.Run(http.StatusText(caso.estado), func(t *testing.T) {
+			fuente := servidorStock(t, responder(caso.estado, fmt.Sprintf(`{"title":"error","status":%d}`, caso.estado)))
+			if _, err := fuente.Existencias(context.Background(), []string{idDe(1)}); !errors.Is(err, caso.esperado) {
+				t.Fatalf("se esperaba %v, obtenido %v", caso.esperado, err)
+			}
+		})
+	}
+}
+
+func TestExistenciasConServicioCaido(t *testing.T) {
+	servidor := httptest.NewServer(http.NotFoundHandler())
+	url := servidor.URL
+	servidor.Close()
+	fuente, err := stock.NuevaFuente(url, 500*time.Millisecond)
+	if err != nil {
+		t.Fatalf("no se pudo crear el cliente: %v", err)
+	}
+	if _, err := fuente.Existencias(context.Background(), []string{idDe(1)}); !errors.Is(err, service.ErrDependenciaNoDisponible) {
+		t.Fatalf("se esperaba ErrDependenciaNoDisponible, obtenido %v", err)
 	}
 }

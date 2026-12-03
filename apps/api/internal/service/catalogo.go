@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/sesion"
@@ -100,11 +99,15 @@ type FuenteProductos interface {
 	ListarCategorias(ctx context.Context) ([]Categoria, error)
 }
 
-// FuenteStock entrega el stock de un producto. La implementa el cliente del
-// Servicio de Stock (internal/clientes/stock). Si el producto no existe en
-// Stock devuelve ErrProductoNoEncontrado.
+// FuenteStock entrega el stock que lleva el Servicio de Stock (grupo 8). La
+// implementa el cliente de internal/clientes/stock.
 type FuenteStock interface {
+	// StockDe devuelve el stock de un producto, o ErrProductoNoEncontrado si Stock
+	// no lo conoce. Lo usan el detalle y el POST.
 	StockDe(ctx context.Context, productoID string) (Existencia, error)
+	// Existencias devuelve el stock de varios productos con el listado paginado de
+	// Stock. Los ids que Stock no lista no vienen en el mapa.
+	Existencias(ctx context.Context, ids []string) (map[string]Existencia, error)
 }
 
 // Publicaciones guarda qué productos publica el catálogo y si están visibles.
@@ -149,12 +152,11 @@ type Catalogo struct {
 	stock         FuenteStock
 	publicaciones Publicaciones
 	auditoria     Auditoria
-	concurrencia  int // concurrencia debe ser mayor que 0: con 0 existencias se bloquea y con un valor negativo hace un panic
 }
 
 // NuevoCatalogo arma el service con sus dos fuentes, las publicaciones y la auditoría.
 func NuevoCatalogo(productos FuenteProductos, stock FuenteStock, publicaciones Publicaciones, auditoria Auditoria) *Catalogo {
-	return &Catalogo{productos: productos, stock: stock, publicaciones: publicaciones, auditoria: auditoria, concurrencia: 8}
+	return &Catalogo{productos: productos, stock: stock, publicaciones: publicaciones, auditoria: auditoria}
 }
 
 // Consultar devuelve los productos publicados, visibles y vendibles (permite_venta y stock mayor a 0), filtrados por categoría si se indica, y la página pedida.
@@ -272,50 +274,20 @@ func (c *Catalogo) auditar(ctx context.Context, accion string) {
 	}
 }
 
-// existencias consulta el stock de varios productos en paralelo.
-// STOCK NO TIENE UN ENDPOINT PARA CONSULTAR POR TODOS LOS PRODUCTOS.
-// Los productos que Stock no conoce se omiten.
-// Ante el primer error distinto de "no encontrado" se cancelan las demás llamadas y se devuelve ese error.
+// existencias pide a Stock el stock de los candidatos en una sola consulta al listado
+// paginado, en vez de una llamada por producto. Un id que Stock no lista queda con
+// stock 0, así que no aparece en el catálogo.
 func (c *Catalogo) existencias(ctx context.Context, ids []string) (map[string]Existencia, error) {
-	ctxLlamadas, cancelar := context.WithCancel(ctx)
-	defer cancelar()
-
-	var (
-		mu          sync.Mutex
-		wg          sync.WaitGroup
-		primerError error
-		resultado   = make(map[string]Existencia, len(ids))
-		limite      = make(chan struct{}, c.concurrencia)
-	)
-	for _, id := range ids {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			select {
-			case limite <- struct{}{}:
-				defer func() { <-limite }()
-			case <-ctxLlamadas.Done():
-				return
-			}
-			e, err := c.stock.StockDe(ctxLlamadas, id)
-			mu.Lock()
-			defer mu.Unlock()
-			switch {
-			case err == nil:
-				resultado[id] = e
-			case errors.Is(err, ErrProductoNoEncontrado):
-			case primerError == nil:
-				primerError = err
-				cancelar()
-			}
-		}()
+	if len(ids) == 0 {
+		return map[string]Existencia{}, nil
 	}
-	wg.Wait()
-	if primerError != nil {
-		return nil, primerError
-	}
-	if err := ctx.Err(); err != nil {
+	listadas, err := c.stock.Existencias(ctx, ids)
+	if err != nil {
 		return nil, err
+	}
+	resultado := make(map[string]Existencia, len(ids))
+	for _, id := range ids {
+		resultado[id] = listadas[id]
 	}
 	return resultado, nil
 }

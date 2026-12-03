@@ -16,9 +16,10 @@ const NombreCookie = "sesion"
 type Credenciales struct {
 	Token     string
 	RequestID string
-	// Sujeto es el `sub` del JWT ya validado. Queda vacío mientras no se valide el
-	// token; la auditoría registra entonces al actor como "anonimo".
-	Sujeto string
+	// Sujeto y Permisos salen del JWT ya validado por el middleware de autorización.
+	// Sin token validado, Sujeto queda vacío y la auditoría registra "anonimo".
+	Sujeto   string
+	Permisos []string
 }
 
 type clave struct{}

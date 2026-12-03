@@ -24,11 +24,27 @@ const (
 )
 
 // stockFijo simula el Servicio de Stock. Un id ausente del mapa responde
-// "no encontrado"; si err no es nil, todas las llamadas fallan con ese error.
+// "no encontrado" y no aparece en el listado; si err no es nil, todas las llamadas
+// fallan con ese error.
 type stockFijo struct {
 	stock    map[string]int64
 	err      error
-	llamadas atomic.Int32
+	llamadas atomic.Int32 // llamadas a StockDe
+	listados atomic.Int32 // llamadas a Existencias
+}
+
+func (s *stockFijo) Existencias(_ context.Context, ids []string) (map[string]service.Existencia, error) {
+	s.listados.Add(1)
+	if s.err != nil {
+		return nil, s.err
+	}
+	resultado := map[string]service.Existencia{}
+	for _, id := range ids {
+		if n, ok := s.stock[id]; ok {
+			resultado[id] = service.Existencia{Stock: n, ActualizadoEn: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}
+		}
+	}
+	return resultado, nil
 }
 
 func (s *stockFijo) StockDe(_ context.Context, id string) (service.Existencia, error) {
@@ -223,25 +239,6 @@ func TestConsultarPropagaSinPermiso(t *testing.T) {
 	}
 }
 
-// stockLento cuenta cuántas llamadas hay en curso a la vez.
-type stockLento struct {
-	mu      sync.Mutex
-	enCurso int
-	maximo  int
-}
-
-func (s *stockLento) StockDe(ctx context.Context, _ string) (service.Existencia, error) {
-	s.mu.Lock()
-	s.enCurso++
-	s.maximo = max(s.maximo, s.enCurso)
-	s.mu.Unlock()
-	time.Sleep(5 * time.Millisecond)
-	s.mu.Lock()
-	s.enCurso--
-	s.mu.Unlock()
-	return service.Existencia{Stock: 1}, nil
-}
-
 type muchosProductos struct{ service.ProductosSimulados }
 
 func idsMuchos() []string {
@@ -291,16 +288,32 @@ func TestConsultarPideSoloVendiblesYLosVuelveARevisar(t *testing.T) {
 	}
 }
 
-func TestConsultarLimitaLlamadasSimultaneasAStock(t *testing.T) {
-	stock := &stockLento{}
+func TestConsultarPideElStockEnUnaSolaConsulta(t *testing.T) {
+	stock := &stockFijo{stock: map[string]int64{}}
+	for _, id := range idsMuchos() {
+		stock.stock[id] = 1
+	}
+	delete(stock.stock, "id-07") // Stock no lo lista: queda con stock 0
 	catalogo := service.NuevoCatalogo(muchosProductos{}, stock, publicados(idsMuchos()...), &auditoriaFalsa{})
 
 	r, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{})
-	if err != nil || r.Total != 40 {
+	if err != nil || r.Total != 39 {
 		t.Fatalf("total=%d err=%v", r.Total, err)
 	}
-	if stock.maximo > 8 {
-		t.Fatalf("hubo %d llamadas simultáneas a Stock, el máximo es 8", stock.maximo)
+	if stock.listados.Load() != 1 || stock.llamadas.Load() != 0 {
+		t.Fatalf("se esperaba 1 listado y 0 consultas por producto, hubo %d y %d", stock.listados.Load(), stock.llamadas.Load())
+	}
+}
+
+func TestConsultarSinCandidatosNoLlamaAStock(t *testing.T) {
+	stock := stockCompleto()
+	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stock, sinPublicar(), &auditoriaFalsa{})
+
+	if r, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{}); err != nil || r.Total != 0 {
+		t.Fatalf("total=%d err=%v", r.Total, err)
+	}
+	if stock.listados.Load() != 0 {
+		t.Fatalf("sin productos publicados no hay que llamar a Stock: %d listados", stock.listados.Load())
 	}
 }
 
