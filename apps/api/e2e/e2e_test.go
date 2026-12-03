@@ -813,7 +813,7 @@ func enviarComo(autorizacion string, cuerpo map[string]any) (respuesta, error) {
 	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}, nil
 }
 
-// enviarMetodo envía una request HTTP con método y cuerpo JSON opcional.
+// enviarMetodo envía una request HTTP con método y cuerpo JSON opcional usando el token admin.
 func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) respuesta {
 	t.Helper()
 	var body io.Reader
@@ -828,6 +828,7 @@ func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) resp
 	if err != nil {
 		t.Fatalf("request %s %s: %v", metodo, ruta, err)
 	}
+	req.Header.Set("Authorization", "Bearer "+tokens["admin"])
 	if cuerpo != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
