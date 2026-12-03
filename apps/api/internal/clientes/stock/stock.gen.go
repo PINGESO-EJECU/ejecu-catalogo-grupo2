@@ -18,21 +18,63 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for TipoMovimiento.
+// Defines values for MovimientoTipo.
 const (
-	AJUSTE  TipoMovimiento = "AJUSTE"
-	ENTRADA TipoMovimiento = "ENTRADA"
-	SALIDA  TipoMovimiento = "SALIDA"
+	MovimientoTipoAjuste  MovimientoTipo = "ajuste"
+	MovimientoTipoEntrada MovimientoTipo = "entrada"
+	MovimientoTipoSalida  MovimientoTipo = "salida"
 )
 
-// Valid indicates whether the value is a known member of the TipoMovimiento enum.
-func (e TipoMovimiento) Valid() bool {
+// Valid indicates whether the value is a known member of the MovimientoTipo enum.
+func (e MovimientoTipo) Valid() bool {
 	switch e {
-	case AJUSTE:
+	case MovimientoTipoAjuste:
 		return true
-	case ENTRADA:
+	case MovimientoTipoEntrada:
 		return true
-	case SALIDA:
+	case MovimientoTipoSalida:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SolicitudMovimientoTipo.
+const (
+	SolicitudMovimientoTipoAjuste  SolicitudMovimientoTipo = "ajuste"
+	SolicitudMovimientoTipoEntrada SolicitudMovimientoTipo = "entrada"
+	SolicitudMovimientoTipoSalida  SolicitudMovimientoTipo = "salida"
+)
+
+// Valid indicates whether the value is a known member of the SolicitudMovimientoTipo enum.
+func (e SolicitudMovimientoTipo) Valid() bool {
+	switch e {
+	case SolicitudMovimientoTipoAjuste:
+		return true
+	case SolicitudMovimientoTipoEntrada:
+		return true
+	case SolicitudMovimientoTipoSalida:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListarMovimientosParamsTipo.
+const (
+	ListarMovimientosParamsTipoAjuste  ListarMovimientosParamsTipo = "ajuste"
+	ListarMovimientosParamsTipoEntrada ListarMovimientosParamsTipo = "entrada"
+	ListarMovimientosParamsTipoSalida  ListarMovimientosParamsTipo = "salida"
+)
+
+// Valid indicates whether the value is a known member of the ListarMovimientosParamsTipo enum.
+func (e ListarMovimientosParamsTipo) Valid() bool {
+	switch e {
+	case ListarMovimientosParamsTipoAjuste:
+		return true
+	case ListarMovimientosParamsTipoEntrada:
+		return true
+	case ListarMovimientosParamsTipoSalida:
 		return true
 	default:
 		return false
@@ -53,6 +95,11 @@ type ErrorDetail struct {
 
 // ErrorModel defines model for ErrorModel.
 type ErrorModel struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: https://example.com/ErrorModel.json
+	Schema *string `json:"$schema,omitempty"`
+
 	// Detail A human-readable explanation specific to this occurrence of the problem.
 	//
 	// Examples: Property foo is required but is missing.
@@ -82,270 +129,144 @@ type ErrorModel struct {
 	Type *string `json:"type,omitempty"`
 }
 
-// ListarMovimientosBody defines model for ListarMovimientosBody.
-type ListarMovimientosBody struct {
-	// Movimientos Movimientos de la página, del más reciente al más antiguo.
-	Movimientos []Movimiento `json:"movimientos"`
-
-	// Pagina Página devuelta.
+// Existencia defines model for Existencia.
+type Existencia struct {
+	// Schema A URL to the JSON Schema for this object.
 	//
-	// Examples: 1
-	Pagina int64 `json:"pagina"`
+	// Examples: https://example.com/Existencia.json
+	Schema *string `json:"$schema,omitempty"`
 
-	// Tamano Tamaño de página aplicado.
-	//
-	// Examples: 20
-	Tamano int64 `json:"tamano"`
+	// ActualizadoEn Instante UTC del último movimiento. Valor cero si aún no hay movimientos.
+	ActualizadoEn time.Time `json:"actualizado_en"`
 
-	// Total Cantidad total de movimientos que cumplen los filtros.
-	//
-	// Examples: 2
-	Total int64 `json:"total"`
+	// Cantidad Examples: 20
+	Cantidad int64 `json:"cantidad"`
+
+	// ProductoId Examples: 11111111-1111-4111-8111-111111111111
+	ProductoId openapi_types.UUID `json:"producto_id"`
+
+	// Version Examples: 1
+	Version int64 `json:"version"`
 }
 
 // Movimiento defines model for Movimiento.
 type Movimiento struct {
-	// Cantidad Positiva en ENTRADA y SALIDA, con signo en AJUSTE.
+	// Schema A URL to the JSON Schema for this object.
 	//
-	// Examples: 10
-	Cantidad int64 `json:"cantidad"`
+	// Examples: https://example.com/Movimiento.json
+	Schema  *string            `json:"$schema,omitempty"`
+	ActorId openapi_types.UUID `json:"actor_id"`
 
-	// CreadoEn Fecha del movimiento (timestamptz en Hito 2).
-	CreadoEn *time.Time `json:"creado_en,omitempty"`
+	// Cantidad Magnitud absoluta de la variación de stock; en ajustes el saldo objetivo está en saldo_posterior.
+	Cantidad int64              `json:"cantidad"`
+	CreadoEn time.Time          `json:"creado_en"`
+	Id       openapi_types.UUID `json:"id"`
 
-	// Id Identificador único del movimiento.
-	//
-	// Examples: 9b2f6c1e-4d7a-4e53-8a10-5c3d2b7e1f64
-	Id *openapi_types.UUID `json:"id,omitempty"`
-
-	// Motivo Motivo del movimiento, si se informó.
-	//
-	// Examples: Reposición mensual
-	Motivo *string `json:"motivo,omitempty"`
-
-	// ProductoId Identificador UUID del producto (`id` en el Servicio de Productos).
-	//
-	// Examples: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+	// Motivo Examples: Reposición de mercadería
+	Motivo     string             `json:"motivo"`
 	ProductoId openapi_types.UUID `json:"producto_id"`
 
-	// Referencia Documento asociado, si se informó.
-	//
-	// Examples: OC-2026-0045
-	Referencia *string `json:"referencia,omitempty"`
+	// Referencia Examples: OC-2026-001
+	Referencia     string `json:"referencia"`
+	SaldoAnterior  int64  `json:"saldo_anterior"`
+	SaldoPosterior int64  `json:"saldo_posterior"`
 
-	// RegistradoPor Identificador del usuario autenticado que registró el movimiento.
-	//
-	// Examples: usuario-demo
-	RegistradoPor *string `json:"registrado_por,omitempty"`
-
-	// StockResultante Stock del producto inmediatamente después del movimiento.
-	//
-	// Examples: 18
-	StockResultante *int64 `json:"stock_resultante,omitempty"`
-
-	// Tipo Tipo de movimiento de stock.
-	//
-	// Examples: ENTRADA
-	Tipo TipoMovimiento `json:"tipo"`
+	// Tipo Examples: entrada
+	Tipo MovimientoTipo `json:"tipo"`
 }
 
-// RegistrarAjusteBody defines model for RegistrarAjusteBody.
-type RegistrarAjusteBody struct {
-	// Cantidad Diferencia con signo. Positiva suma, negativa resta. No puede ser 0.
+// MovimientoTipo Examples: entrada
+type MovimientoTipo string
+
+// PaginaExistencias defines model for PaginaExistencias.
+type PaginaExistencias struct {
+	// Schema A URL to the JSON Schema for this object.
 	//
-	// Examples: -3
+	// Examples: https://example.com/PaginaExistencias.json
+	Schema *string       `json:"$schema,omitempty"`
+	Datos  *[]Existencia `json:"datos"`
+	Total  int64         `json:"total"`
+}
+
+// PaginaMovimientos defines model for PaginaMovimientos.
+type PaginaMovimientos struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: https://example.com/PaginaMovimientos.json
+	Schema *string       `json:"$schema,omitempty"`
+	Datos  *[]Movimiento `json:"datos"`
+	Total  int64         `json:"total"`
+}
+
+// SalidaSaludBody defines model for SalidaSaludBody.
+type SalidaSaludBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: https://example.com/SalidaSaludBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Estado Examples: ok
+	Estado string `json:"estado"`
+
+	// Version Examples: a1b2c3d
+	Version string `json:"version"`
+}
+
+// SolicitudMovimiento defines model for SolicitudMovimiento.
+type SolicitudMovimiento struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: https://example.com/SolicitudMovimiento.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Cantidad Para entradas/salidas, mayor que cero. Para ajustes, nuevo saldo absoluto.
+	//
+	// Examples: 5
 	Cantidad int64 `json:"cantidad"`
 
-	// Motivo Motivo del ajuste. Obligatorio.
-	//
-	// Examples: Merma detectada en inventario físico
+	// Motivo Examples: Reposición de mercadería
 	Motivo string `json:"motivo"`
 
-	// ProductoId Identificador UUID del producto (`id` en el Servicio de Productos).
-	//
-	// Examples: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+	// ProductoId Examples: 11111111-1111-4111-8111-111111111111
 	ProductoId openapi_types.UUID `json:"producto_id"`
 
-	// Referencia Documento asociado (acta de inventario, etc.).
-	//
-	// Examples: INV-2026-11
+	// Referencia Examples: OC-2026-001
 	Referencia *string `json:"referencia,omitempty"`
+
+	// Tipo Examples: entrada
+	Tipo SolicitudMovimientoTipo `json:"tipo"`
+
+	// VersionEsperada Obligatoria para ajustes: versión de la existencia consultada.
+	VersionEsperada *int64 `json:"version_esperada,omitempty"`
 }
 
-// RegistrarEntradaBody defines model for RegistrarEntradaBody.
-type RegistrarEntradaBody struct {
-	// Cantidad Unidades que ingresan, entero positivo.
-	//
-	// Examples: 10
-	Cantidad int64 `json:"cantidad"`
+// SolicitudMovimientoTipo Examples: entrada
+type SolicitudMovimientoTipo string
 
-	// Motivo Motivo libre de la entrada.
-	//
-	// Examples: Reposición mensual
-	Motivo *string `json:"motivo,omitempty"`
-
-	// ProductoId Identificador UUID del producto (`id` en el Servicio de Productos).
-	//
-	// Examples: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-	ProductoId openapi_types.UUID `json:"producto_id"`
-
-	// Referencia Documento de origen (orden de compra, guía, etc.).
-	//
-	// Examples: OC-2026-0045
-	Referencia *string `json:"referencia,omitempty"`
-}
-
-// RegistrarSalidaBody defines model for RegistrarSalidaBody.
-type RegistrarSalidaBody struct {
-	// Cantidad Unidades que salen, entero positivo.
-	//
-	// Examples: 2
-	Cantidad int64 `json:"cantidad"`
-
-	// Motivo Motivo libre de la salida.
-	//
-	// Examples: Venta en tienda
-	Motivo *string `json:"motivo,omitempty"`
-
-	// ProductoId Identificador UUID del producto (`id` en el Servicio de Productos).
-	//
-	// Examples: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-	ProductoId openapi_types.UUID `json:"producto_id"`
-
-	// Referencia Documento asociado (venta, despacho, etc.).
-	//
-	// Examples: VTA-2026-0991
-	Referencia *string `json:"referencia,omitempty"`
-}
-
-// StockProducto defines model for StockProducto.
-type StockProducto struct {
-	// ActualizadoEn Fecha del último movimiento (timestamptz en Hito 2).
-	ActualizadoEn *time.Time `json:"actualizado_en,omitempty"`
-
-	// ProductoId Identificador UUID del producto (`id` en el Servicio de Productos).
-	//
-	// Examples: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-	ProductoId openapi_types.UUID `json:"producto_id"`
-
-	// StockActual Unidades disponibles.
-	//
-	// Examples: 18
-	StockActual *int64 `json:"stock_actual,omitempty"`
-}
-
-// TipoMovimiento Tipo de movimiento de stock.
-//
-// Examples: ENTRADA
-type TipoMovimiento string
-
-// IdempotencyKey defines model for IdempotencyKey.
-type IdempotencyKey = string
-
-// RequestId defines model for RequestId.
-type RequestId = string
-
-// Conflicto defines model for Conflicto.
-type Conflicto = ErrorModel
-
-// Error defines model for Error.
-type Error = ErrorModel
-
-// ErrorInterno defines model for ErrorInterno.
-type ErrorInterno = ErrorModel
-
-// MovimientoNoEncontrado defines model for MovimientoNoEncontrado.
-type MovimientoNoEncontrado = ErrorModel
-
-// NoAutenticado defines model for NoAutenticado.
-type NoAutenticado = ErrorModel
-
-// PeticionInvalida defines model for PeticionInvalida.
-type PeticionInvalida = ErrorModel
-
-// ProductoNoEncontrado defines model for ProductoNoEncontrado.
-type ProductoNoEncontrado = ErrorModel
-
-// ProductosNoDisponible defines model for ProductosNoDisponible.
-type ProductosNoDisponible = ErrorModel
-
-// SinPermiso defines model for SinPermiso.
-type SinPermiso = ErrorModel
-
-// ValidacionFallida defines model for ValidacionFallida.
-type ValidacionFallida = ErrorModel
-
-// RegistrarAjusteParams defines parameters for RegistrarAjuste.
-type RegistrarAjusteParams struct {
-	// IdempotencyKey Evita duplicar el movimiento si el cliente reintenta la misma petición.
-	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
-
-	// XRequestId Id de correlación. Se propaga en las llamadas al Servicio de Productos.
-	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
-}
-
-// RegistrarEntradaParams defines parameters for RegistrarEntrada.
-type RegistrarEntradaParams struct {
-	// IdempotencyKey Evita duplicar el movimiento si el cliente reintenta la misma petición.
-	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
-
-	// XRequestId Id de correlación. Se propaga en las llamadas al Servicio de Productos.
-	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+// ListarExistenciasParams defines parameters for ListarExistencias.
+type ListarExistenciasParams struct {
+	Limite         *int64 `form:"limite,omitempty" json:"limite,omitempty"`
+	Desplazamiento *int64 `form:"desplazamiento,omitempty" json:"desplazamiento,omitempty"`
 }
 
 // ListarMovimientosParams defines parameters for ListarMovimientos.
 type ListarMovimientosParams struct {
-	// ProductoId Filtra por producto (UUID del Servicio de Productos).
-	ProductoId *openapi_types.UUID `form:"producto_id,omitempty" json:"producto_id,omitempty"`
-
-	// Tipo Filtra por tipo de movimiento.
-	Tipo *TipoMovimiento `form:"tipo,omitempty" json:"tipo,omitempty"`
-
-	// Desde Fecha y hora inicial, inclusive (ISO 8601).
-	Desde *time.Time `form:"desde,omitempty" json:"desde,omitempty"`
-
-	// Hasta Fecha y hora final, inclusive (ISO 8601). Debe ser mayor o igual a `desde`.
-	Hasta *time.Time `form:"hasta,omitempty" json:"hasta,omitempty"`
-
-	// Pagina Número de página, desde 1.
-	Pagina *int64 `form:"pagina,omitempty" json:"pagina,omitempty"`
-
-	// Tamano Movimientos por página.
-	Tamano *int64 `form:"tamano,omitempty" json:"tamano,omitempty"`
-
-	// XRequestId Id de correlación. Se propaga en las llamadas al Servicio de Productos.
-	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+	Limite         *int64                       `form:"limite,omitempty" json:"limite,omitempty"`
+	Desplazamiento *int64                       `form:"desplazamiento,omitempty" json:"desplazamiento,omitempty"`
+	ProductoId     *openapi_types.UUID          `form:"producto_id,omitempty" json:"producto_id,omitempty"`
+	Tipo           *ListarMovimientosParamsTipo `form:"tipo,omitempty" json:"tipo,omitempty"`
 }
 
-// ObtenerMovimientoParams defines parameters for ObtenerMovimiento.
-type ObtenerMovimientoParams struct {
-	// XRequestId Id de correlación. Se propaga en las llamadas al Servicio de Productos.
-	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+// ListarMovimientosParamsTipo defines parameters for ListarMovimientos.
+type ListarMovimientosParamsTipo string
+
+// CrearMovimientoParams defines parameters for CrearMovimiento.
+type CrearMovimientoParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
-// ObtenerStockProductoParams defines parameters for ObtenerStockProducto.
-type ObtenerStockProductoParams struct {
-	// XRequestId Id de correlación. Se propaga en las llamadas al Servicio de Productos.
-	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
-}
-
-// RegistrarSalidaParams defines parameters for RegistrarSalida.
-type RegistrarSalidaParams struct {
-	// IdempotencyKey Evita duplicar el movimiento si el cliente reintenta la misma petición.
-	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
-
-	// XRequestId Id de correlación. Se propaga en las llamadas al Servicio de Productos.
-	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
-}
-
-// RegistrarAjusteJSONRequestBody defines body for RegistrarAjuste for application/json ContentType.
-type RegistrarAjusteJSONRequestBody = RegistrarAjusteBody
-
-// RegistrarEntradaJSONRequestBody defines body for RegistrarEntrada for application/json ContentType.
-type RegistrarEntradaJSONRequestBody = RegistrarEntradaBody
-
-// RegistrarSalidaJSONRequestBody defines body for RegistrarSalida for application/json ContentType.
-type RegistrarSalidaJSONRequestBody = RegistrarSalidaBody
+// CrearMovimientoJSONRequestBody defines body for CrearMovimiento for application/json ContentType.
+type CrearMovimientoJSONRequestBody = SolicitudMovimiento
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -421,91 +342,55 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// RegistrarAjusteWithBody Registra un ajuste de stock
+	// ListarExistencias Listar existencias registradas
 	//
-	// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-	RegistrarAjusteWithBody(ctx context.Context, params *RegistrarAjusteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /api/v1/existencias (the `ListarExistencias` operationId).
+	ListarExistencias(ctx context.Context, params *ListarExistenciasParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegistrarAjuste Registra un ajuste de stock
+	// ConsultarExistencia Consultar stock de un producto
 	//
-	// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-	RegistrarAjuste(ctx context.Context, params *RegistrarAjusteParams, body RegistrarAjusteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /api/v1/existencias/{producto_id} (the `ConsultarExistencia` operationId).
+	ConsultarExistencia(ctx context.Context, productoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegistrarEntradaWithBody Registra una entrada de stock
+	// ListarMovimientos Consultar historial de movimientos
 	//
-	// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-	RegistrarEntradaWithBody(ctx context.Context, params *RegistrarEntradaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RegistrarEntrada Registra una entrada de stock
-	//
-	// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-	RegistrarEntrada(ctx context.Context, params *RegistrarEntradaParams, body RegistrarEntradaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ListarMovimientos Lista el historial de movimientos
-	//
-	// Devuelve los movimientos del más reciente al más antiguo, con filtros opcionales por producto, tipo y rango de fechas. No consulta a Productos, así que también lista movimientos de productos que luego fueron desactivados.
-	//
-	// Corresponds with GET /api/stock/movimientos (the `ListarMovimientos` operationId).
+	// Corresponds with GET /api/v1/movimientos (the `ListarMovimientos` operationId).
 	ListarMovimientos(ctx context.Context, params *ListarMovimientosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ObtenerMovimiento Obtiene un movimiento por su identificador
+	// CrearMovimientoWithBody Registrar entrada, salida o ajuste
 	//
-	// Devuelve un movimiento del historial por su UUID.
-	//
-	// Corresponds with GET /api/stock/movimientos/{id} (the `ObtenerMovimiento` operationId).
-	ObtenerMovimiento(ctx context.Context, id openapi_types.UUID, params *ObtenerMovimientoParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ObtenerStockProducto Obtiene el stock actual de un producto
-	//
-	// Devuelve el stock actual del producto. Verifica con el Servicio de Productos que exista y esté activo; si no tiene movimientos, su stock es 0.
-	//
-	// Corresponds with GET /api/stock/productos/{producto_id} (the `ObtenerStockProducto` operationId).
-	ObtenerStockProducto(ctx context.Context, productoId openapi_types.UUID, params *ObtenerStockProductoParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RegistrarSalidaWithBody Registra una salida de stock
-	//
-	// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+	// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-	RegistrarSalidaWithBody(ctx context.Context, params *RegistrarSalidaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+	CrearMovimientoWithBody(ctx context.Context, params *CrearMovimientoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegistrarSalida Registra una salida de stock
+	// CrearMovimiento Registrar entrada, salida o ajuste
 	//
-	// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+	// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-	RegistrarSalida(ctx context.Context, params *RegistrarSalidaParams, body RegistrarSalidaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+	CrearMovimiento(ctx context.Context, params *CrearMovimientoParams, body CrearMovimientoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Salud Comprobar proceso
+	//
+	// Corresponds with GET /healthz (the `Salud` operationId).
+	Salud(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Disponibilidad Comprobar PostgreSQL
+	//
+	// Corresponds with GET /readyz (the `Disponibilidad` operationId).
+	Disponibilidad(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
-// RegistrarAjusteWithBody Registra un ajuste de stock
+// ListarExistencias Listar existencias registradas
 //
-// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-func (c *Client) RegistrarAjusteWithBody(ctx context.Context, params *RegistrarAjusteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRegistrarAjusteRequestWithBody(c.Server, params, contentType, body)
+// Corresponds with GET /api/v1/existencias (the `ListarExistencias` operationId).
+func (c *Client) ListarExistencias(ctx context.Context, params *ListarExistenciasParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListarExistenciasRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -516,15 +401,11 @@ func (c *Client) RegistrarAjusteWithBody(ctx context.Context, params *RegistrarA
 	return c.Client.Do(req)
 }
 
-// RegistrarAjuste Registra un ajuste de stock
+// ConsultarExistencia Consultar stock de un producto
 //
-// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-func (c *Client) RegistrarAjuste(ctx context.Context, params *RegistrarAjusteParams, body RegistrarAjusteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRegistrarAjusteRequest(c.Server, params, body)
+// Corresponds with GET /api/v1/existencias/{producto_id} (the `ConsultarExistencia` operationId).
+func (c *Client) ConsultarExistencia(ctx context.Context, productoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConsultarExistenciaRequest(c.Server, productoId)
 	if err != nil {
 		return nil, err
 	}
@@ -535,49 +416,9 @@ func (c *Client) RegistrarAjuste(ctx context.Context, params *RegistrarAjustePar
 	return c.Client.Do(req)
 }
 
-// RegistrarEntradaWithBody Registra una entrada de stock
+// ListarMovimientos Consultar historial de movimientos
 //
-// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-func (c *Client) RegistrarEntradaWithBody(ctx context.Context, params *RegistrarEntradaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRegistrarEntradaRequestWithBody(c.Server, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RegistrarEntrada Registra una entrada de stock
-//
-// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-func (c *Client) RegistrarEntrada(ctx context.Context, params *RegistrarEntradaParams, body RegistrarEntradaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRegistrarEntradaRequest(c.Server, params, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ListarMovimientos Lista el historial de movimientos
-//
-// Devuelve los movimientos del más reciente al más antiguo, con filtros opcionales por producto, tipo y rango de fechas. No consulta a Productos, así que también lista movimientos de productos que luego fueron desactivados.
-//
-// Corresponds with GET /api/stock/movimientos (the `ListarMovimientos` operationId).
+// Corresponds with GET /api/v1/movimientos (the `ListarMovimientos` operationId).
 func (c *Client) ListarMovimientos(ctx context.Context, params *ListarMovimientosParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListarMovimientosRequest(c.Server, params)
 	if err != nil {
@@ -590,49 +431,15 @@ func (c *Client) ListarMovimientos(ctx context.Context, params *ListarMovimiento
 	return c.Client.Do(req)
 }
 
-// ObtenerMovimiento Obtiene un movimiento por su identificador
+// CrearMovimientoWithBody Registrar entrada, salida o ajuste
 //
-// Devuelve un movimiento del historial por su UUID.
-//
-// Corresponds with GET /api/stock/movimientos/{id} (the `ObtenerMovimiento` operationId).
-func (c *Client) ObtenerMovimiento(ctx context.Context, id openapi_types.UUID, params *ObtenerMovimientoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewObtenerMovimientoRequest(c.Server, id, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ObtenerStockProducto Obtiene el stock actual de un producto
-//
-// Devuelve el stock actual del producto. Verifica con el Servicio de Productos que exista y esté activo; si no tiene movimientos, su stock es 0.
-//
-// Corresponds with GET /api/stock/productos/{producto_id} (the `ObtenerStockProducto` operationId).
-func (c *Client) ObtenerStockProducto(ctx context.Context, productoId openapi_types.UUID, params *ObtenerStockProductoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewObtenerStockProductoRequest(c.Server, productoId, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RegistrarSalidaWithBody Registra una salida de stock
-//
-// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-func (c *Client) RegistrarSalidaWithBody(ctx context.Context, params *RegistrarSalidaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRegistrarSalidaRequestWithBody(c.Server, params, contentType, body)
+// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+func (c *Client) CrearMovimientoWithBody(ctx context.Context, params *CrearMovimientoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCrearMovimientoRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -643,15 +450,15 @@ func (c *Client) RegistrarSalidaWithBody(ctx context.Context, params *RegistrarS
 	return c.Client.Do(req)
 }
 
-// RegistrarSalida Registra una salida de stock
+// CrearMovimiento Registrar entrada, salida o ajuste
 //
-// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-func (c *Client) RegistrarSalida(ctx context.Context, params *RegistrarSalidaParams, body RegistrarSalidaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRegistrarSalidaRequest(c.Server, params, body)
+// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+func (c *Client) CrearMovimiento(ctx context.Context, params *CrearMovimientoParams, body CrearMovimientoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCrearMovimientoRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -662,19 +469,38 @@ func (c *Client) RegistrarSalida(ctx context.Context, params *RegistrarSalidaPar
 	return c.Client.Do(req)
 }
 
-// NewRegistrarAjusteRequest calls the generic RegistrarAjuste builder with application/json body
-func NewRegistrarAjusteRequest(server string, params *RegistrarAjusteParams, body RegistrarAjusteJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
+// Salud Comprobar proceso
+//
+// Corresponds with GET /healthz (the `Salud` operationId).
+func (c *Client) Salud(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaludRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRegistrarAjusteRequestWithBody(server, params, "application/json", bodyReader)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
-// NewRegistrarAjusteRequestWithBody constructs an http.Request for the RegistrarAjuste method, with any body, and a specified content type
-func NewRegistrarAjusteRequestWithBody(server string, params *RegistrarAjusteParams, contentType string, body io.Reader) (*http.Request, error) {
+// Disponibilidad Comprobar PostgreSQL
+//
+// Corresponds with GET /readyz (the `Disponibilidad` operationId).
+func (c *Client) Disponibilidad(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisponibilidadRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NewListarExistenciasRequest constructs an http.Request for the ListarExistencias method
+func NewListarExistenciasRequest(server string, params *ListarExistenciasParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -682,128 +508,7 @@ func NewRegistrarAjusteRequestWithBody(server string, params *RegistrarAjustePar
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/api/stock/ajustes")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-		if params.XRequestId != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Request-Id", headerParam1)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewRegistrarEntradaRequest calls the generic RegistrarEntrada builder with application/json body
-func NewRegistrarEntradaRequest(server string, params *RegistrarEntradaParams, body RegistrarEntradaJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRegistrarEntradaRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewRegistrarEntradaRequestWithBody constructs an http.Request for the RegistrarEntrada method, with any body, and a specified content type
-func NewRegistrarEntradaRequestWithBody(server string, params *RegistrarEntradaParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/stock/entradas")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
-		}
-
-		if params.XRequestId != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Request-Id", headerParam1)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewListarMovimientosRequest constructs an http.Request for the ListarMovimientos method
-func NewListarMovimientosRequest(server string, params *ListarMovimientosParams) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/stock/movimientos")
+	operationPath := fmt.Sprintf("/api/v1/existencias")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -821,6 +526,130 @@ func NewListarMovimientosRequest(server string, params *ListarMovimientosParams)
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Limite != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limite", *params.Limite, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Desplazamiento != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "desplazamiento", *params.Desplazamiento, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConsultarExistenciaRequest constructs an http.Request for the ConsultarExistencia method
+func NewConsultarExistenciaRequest(server string, productoId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "producto_id", productoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/existencias/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListarMovimientosRequest constructs an http.Request for the ListarMovimientos method
+func NewListarMovimientosRequest(server string, params *ListarMovimientosParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/movimientos")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limite != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limite", *params.Limite, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Desplazamiento != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "desplazamiento", *params.Desplazamiento, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.ProductoId != nil {
 
@@ -846,54 +675,6 @@ func NewListarMovimientosRequest(server string, params *ListarMovimientosParams)
 
 		}
 
-		if params.Desde != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "desde", *params.Desde, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Hasta != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "hasta", *params.Hasta, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Pagina != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "pagina", *params.Pagina, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Tamano != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "tamano", *params.Tamano, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -905,135 +686,22 @@ func NewListarMovimientosRequest(server string, params *ListarMovimientosParams)
 		return nil, err
 	}
 
-	if params != nil {
-
-		if params.XRequestId != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Request-Id", headerParam0)
-		}
-
-	}
-
 	return req, nil
 }
 
-// NewObtenerMovimientoRequest constructs an http.Request for the ObtenerMovimiento method
-func NewObtenerMovimientoRequest(server string, id openapi_types.UUID, params *ObtenerMovimientoParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/stock/movimientos/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-
-		if params.XRequestId != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Request-Id", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewObtenerStockProductoRequest constructs an http.Request for the ObtenerStockProducto method
-func NewObtenerStockProductoRequest(server string, productoId openapi_types.UUID, params *ObtenerStockProductoParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "producto_id", productoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/stock/productos/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-
-		if params.XRequestId != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("X-Request-Id", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewRegistrarSalidaRequest calls the generic RegistrarSalida builder with application/json body
-func NewRegistrarSalidaRequest(server string, params *RegistrarSalidaParams, body RegistrarSalidaJSONRequestBody) (*http.Request, error) {
+// NewCrearMovimientoRequest calls the generic CrearMovimiento builder with application/json body
+func NewCrearMovimientoRequest(server string, params *CrearMovimientoParams, body CrearMovimientoJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewRegistrarSalidaRequestWithBody(server, params, "application/json", bodyReader)
+	return NewCrearMovimientoRequestWithBody(server, params, "application/json", bodyReader)
 }
 
-// NewRegistrarSalidaRequestWithBody constructs an http.Request for the RegistrarSalida method, with any body, and a specified content type
-func NewRegistrarSalidaRequestWithBody(server string, params *RegistrarSalidaParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewCrearMovimientoRequestWithBody constructs an http.Request for the CrearMovimiento method, with any body, and a specified content type
+func NewCrearMovimientoRequestWithBody(server string, params *CrearMovimientoParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -1041,7 +709,7 @@ func NewRegistrarSalidaRequestWithBody(server string, params *RegistrarSalidaPar
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/api/stock/salidas")
+	operationPath := fmt.Sprintf("/api/v1/movimientos")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1060,28 +728,69 @@ func NewRegistrarSalidaRequestWithBody(server string, params *RegistrarSalidaPar
 
 	if params != nil {
 
-		if params.IdempotencyKey != nil {
-			var headerParam0 string
+		var headerParam0 string
 
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Idempotency-Key", headerParam0)
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
 		}
 
-		if params.XRequestId != nil {
-			var headerParam1 string
+		req.Header.Set("Idempotency-Key", headerParam0)
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
+	}
 
-			req.Header.Set("X-Request-Id", headerParam1)
-		}
+	return req, nil
+}
 
+// NewSaludRequest constructs an http.Request for the Salud method
+func NewSaludRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/healthz")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDisponibilidadRequest constructs an http.Request for the Disponibilidad method
+func NewDisponibilidadRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/readyz")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -1131,177 +840,135 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// RegistrarAjusteWithBodyWithResponse Registra un ajuste de stock
-	//
-	// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-	RegistrarAjusteWithBodyWithResponse(ctx context.Context, params *RegistrarAjusteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegistrarAjusteResponse, error)
-
-	// RegistrarAjusteWithResponse Registra un ajuste de stock
-	//
-	// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-	RegistrarAjusteWithResponse(ctx context.Context, params *RegistrarAjusteParams, body RegistrarAjusteJSONRequestBody, reqEditors ...RequestEditorFn) (*RegistrarAjusteResponse, error)
-
-	// RegistrarEntradaWithBodyWithResponse Registra una entrada de stock
-	//
-	// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-	RegistrarEntradaWithBodyWithResponse(ctx context.Context, params *RegistrarEntradaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegistrarEntradaResponse, error)
-
-	// RegistrarEntradaWithResponse Registra una entrada de stock
-	//
-	// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-	RegistrarEntradaWithResponse(ctx context.Context, params *RegistrarEntradaParams, body RegistrarEntradaJSONRequestBody, reqEditors ...RequestEditorFn) (*RegistrarEntradaResponse, error)
-
-	// ListarMovimientosWithResponse Lista el historial de movimientos
-	//
-	// Devuelve los movimientos del más reciente al más antiguo, con filtros opcionales por producto, tipo y rango de fechas. No consulta a Productos, así que también lista movimientos de productos que luego fueron desactivados.
+	// ListarExistenciasWithResponse Listar existencias registradas
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /api/stock/movimientos (the `ListarMovimientos` operationId).
+	// Corresponds with GET /api/v1/existencias (the `ListarExistencias` operationId).
+	ListarExistenciasWithResponse(ctx context.Context, params *ListarExistenciasParams, reqEditors ...RequestEditorFn) (*ListarExistenciasResponse, error)
+
+	// ConsultarExistenciaWithResponse Consultar stock de un producto
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/existencias/{producto_id} (the `ConsultarExistencia` operationId).
+	ConsultarExistenciaWithResponse(ctx context.Context, productoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConsultarExistenciaResponse, error)
+
+	// ListarMovimientosWithResponse Consultar historial de movimientos
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/movimientos (the `ListarMovimientos` operationId).
 	ListarMovimientosWithResponse(ctx context.Context, params *ListarMovimientosParams, reqEditors ...RequestEditorFn) (*ListarMovimientosResponse, error)
 
-	// ObtenerMovimientoWithResponse Obtiene un movimiento por su identificador
+	// CrearMovimientoWithBodyWithResponse Registrar entrada, salida o ajuste
 	//
-	// Devuelve un movimiento del historial por su UUID.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /api/stock/movimientos/{id} (the `ObtenerMovimiento` operationId).
-	ObtenerMovimientoWithResponse(ctx context.Context, id openapi_types.UUID, params *ObtenerMovimientoParams, reqEditors ...RequestEditorFn) (*ObtenerMovimientoResponse, error)
-
-	// ObtenerStockProductoWithResponse Obtiene el stock actual de un producto
-	//
-	// Devuelve el stock actual del producto. Verifica con el Servicio de Productos que exista y esté activo; si no tiene movimientos, su stock es 0.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /api/stock/productos/{producto_id} (the `ObtenerStockProducto` operationId).
-	ObtenerStockProductoWithResponse(ctx context.Context, productoId openapi_types.UUID, params *ObtenerStockProductoParams, reqEditors ...RequestEditorFn) (*ObtenerStockProductoResponse, error)
-
-	// RegistrarSalidaWithBodyWithResponse Registra una salida de stock
-	//
-	// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+	// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-	RegistrarSalidaWithBodyWithResponse(ctx context.Context, params *RegistrarSalidaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegistrarSalidaResponse, error)
+	// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+	CrearMovimientoWithBodyWithResponse(ctx context.Context, params *CrearMovimientoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CrearMovimientoResponse, error)
 
-	// RegistrarSalidaWithResponse Registra una salida de stock
+	// CrearMovimientoWithResponse Registrar entrada, salida o ajuste
 	//
-	// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+	// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-	RegistrarSalidaWithResponse(ctx context.Context, params *RegistrarSalidaParams, body RegistrarSalidaJSONRequestBody, reqEditors ...RequestEditorFn) (*RegistrarSalidaResponse, error)
+	// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+	CrearMovimientoWithResponse(ctx context.Context, params *CrearMovimientoParams, body CrearMovimientoJSONRequestBody, reqEditors ...RequestEditorFn) (*CrearMovimientoResponse, error)
+
+	// SaludWithResponse Comprobar proceso
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /healthz (the `Salud` operationId).
+	SaludWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SaludResponse, error)
+
+	// DisponibilidadWithResponse Comprobar PostgreSQL
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /readyz (the `Disponibilidad` operationId).
+	DisponibilidadWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DisponibilidadResponse, error)
 }
 
-// RegistrarAjusteResponse201Headers the declared response headers of an HTTP 201 response for RegistrarAjuste
-type RegistrarAjusteResponse201Headers struct {
-	Location *string
-}
-
-type RegistrarAjusteResponse struct {
+type ListarExistenciasResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *Movimiento
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PaginaExistencias
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *PeticionInvalida
+	ApplicationproblemJSON400 *ErrorModel
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *NoAutenticado
+	ApplicationproblemJSON401 *ErrorModel
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *SinPermiso
+	ApplicationproblemJSON403 *ErrorModel
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *ProductoNoEncontrado
+	ApplicationproblemJSON404 *ErrorModel
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Conflicto
+	ApplicationproblemJSON409 *ErrorModel
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *ValidacionFallida
+	ApplicationproblemJSON422 *ErrorModel
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *ErrorInterno
+	ApplicationproblemJSON500 *ErrorModel
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *ProductosNoDisponible
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-	// Headers201 the parsed response headers for an HTTP 201 response
-	Headers201 *RegistrarAjusteResponse201Headers
+	ApplicationproblemJSON503 *ErrorModel
 }
 
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r RegistrarAjusteResponse) GetJSON201() *Movimiento {
-	return r.JSON201
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListarExistenciasResponse) GetJSON200() *PaginaExistencias {
+	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON400() *PeticionInvalida {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON400() *ErrorModel {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON401() *NoAutenticado {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON401() *ErrorModel {
 	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON403() *SinPermiso {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON403() *ErrorModel {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON404() *ProductoNoEncontrado {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON404() *ErrorModel {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON409() *Conflicto {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON409() *ErrorModel {
 	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON422() *ValidacionFallida {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON422() *ErrorModel {
 	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON500() *ErrorInterno {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON500() *ErrorModel {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSON503() *ProductosNoDisponible {
+func (r ListarExistenciasResponse) GetApplicationproblemJSON503() *ErrorModel {
 	return r.ApplicationproblemJSON503
 }
 
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RegistrarAjusteResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
 // GetBody returns the raw response body bytes
-func (r RegistrarAjusteResponse) GetBody() []byte {
+func (r ListarExistenciasResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r RegistrarAjusteResponse) Status() string {
+func (r ListarExistenciasResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -1309,7 +976,7 @@ func (r RegistrarAjusteResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r RegistrarAjusteResponse) StatusCode() int {
+func (r ListarExistenciasResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -1317,95 +984,88 @@ func (r RegistrarAjusteResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RegistrarAjusteResponse) ContentType() string {
+func (r ListarExistenciasResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-// RegistrarEntradaResponse201Headers the declared response headers of an HTTP 201 response for RegistrarEntrada
-type RegistrarEntradaResponse201Headers struct {
-	Location *string
-}
-
-type RegistrarEntradaResponse struct {
+type ConsultarExistenciaResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *Movimiento
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Existencia
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *PeticionInvalida
+	ApplicationproblemJSON400 *ErrorModel
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *NoAutenticado
+	ApplicationproblemJSON401 *ErrorModel
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *SinPermiso
+	ApplicationproblemJSON403 *ErrorModel
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *ProductoNoEncontrado
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *ValidacionFallida
+	ApplicationproblemJSON422 *ErrorModel
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *ErrorInterno
+	ApplicationproblemJSON500 *ErrorModel
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *ProductosNoDisponible
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-	// Headers201 the parsed response headers for an HTTP 201 response
-	Headers201 *RegistrarEntradaResponse201Headers
+	ApplicationproblemJSON503 *ErrorModel
 }
 
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r RegistrarEntradaResponse) GetJSON201() *Movimiento {
-	return r.JSON201
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConsultarExistenciaResponse) GetJSON200() *Existencia {
+	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON400() *PeticionInvalida {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON400() *ErrorModel {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON401() *NoAutenticado {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON401() *ErrorModel {
 	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON403() *SinPermiso {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON403() *ErrorModel {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON404() *ProductoNoEncontrado {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON404() *ErrorModel {
 	return r.ApplicationproblemJSON404
 }
 
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON422() *ValidacionFallida {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON422() *ErrorModel {
 	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON500() *ErrorInterno {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON500() *ErrorModel {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSON503() *ProductosNoDisponible {
+func (r ConsultarExistenciaResponse) GetApplicationproblemJSON503() *ErrorModel {
 	return r.ApplicationproblemJSON503
 }
 
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RegistrarEntradaResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
 // GetBody returns the raw response body bytes
-func (r RegistrarEntradaResponse) GetBody() []byte {
+func (r ConsultarExistenciaResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r RegistrarEntradaResponse) Status() string {
+func (r ConsultarExistenciaResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -1413,7 +1073,7 @@ func (r RegistrarEntradaResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r RegistrarEntradaResponse) StatusCode() int {
+func (r ConsultarExistenciaResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -1421,7 +1081,7 @@ func (r RegistrarEntradaResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RegistrarEntradaResponse) ContentType() string {
+func (r ConsultarExistenciaResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -1432,54 +1092,68 @@ type ListarMovimientosResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ListarMovimientosBody
+	JSON200 *PaginaMovimientos
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *PeticionInvalida
+	ApplicationproblemJSON400 *ErrorModel
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *NoAutenticado
+	ApplicationproblemJSON401 *ErrorModel
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *SinPermiso
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *ValidacionFallida
+	ApplicationproblemJSON422 *ErrorModel
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *ErrorInterno
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListarMovimientosResponse) GetJSON200() *ListarMovimientosBody {
+func (r ListarMovimientosResponse) GetJSON200() *PaginaMovimientos {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r ListarMovimientosResponse) GetApplicationproblemJSON400() *PeticionInvalida {
+func (r ListarMovimientosResponse) GetApplicationproblemJSON400() *ErrorModel {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r ListarMovimientosResponse) GetApplicationproblemJSON401() *NoAutenticado {
+func (r ListarMovimientosResponse) GetApplicationproblemJSON401() *ErrorModel {
 	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r ListarMovimientosResponse) GetApplicationproblemJSON403() *SinPermiso {
+func (r ListarMovimientosResponse) GetApplicationproblemJSON403() *ErrorModel {
 	return r.ApplicationproblemJSON403
 }
 
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListarMovimientosResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ListarMovimientosResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r ListarMovimientosResponse) GetApplicationproblemJSON422() *ValidacionFallida {
+func (r ListarMovimientosResponse) GetApplicationproblemJSON422() *ErrorModel {
 	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r ListarMovimientosResponse) GetApplicationproblemJSON500() *ErrorInterno {
+func (r ListarMovimientosResponse) GetApplicationproblemJSON500() *ErrorModel {
 	return r.ApplicationproblemJSON500
 }
 
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ListarMovimientosResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListarMovimientosResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
@@ -1511,268 +1185,81 @@ func (r ListarMovimientosResponse) ContentType() string {
 	return ""
 }
 
-type ObtenerMovimientoResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Movimiento
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *NoAutenticado
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *SinPermiso
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *MovimientoNoEncontrado
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *ValidacionFallida
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *ErrorInterno
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ObtenerMovimientoResponse) GetJSON200() *Movimiento {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r ObtenerMovimientoResponse) GetApplicationproblemJSON401() *NoAutenticado {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r ObtenerMovimientoResponse) GetApplicationproblemJSON403() *SinPermiso {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r ObtenerMovimientoResponse) GetApplicationproblemJSON404() *MovimientoNoEncontrado {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r ObtenerMovimientoResponse) GetApplicationproblemJSON422() *ValidacionFallida {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r ObtenerMovimientoResponse) GetApplicationproblemJSON500() *ErrorInterno {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ObtenerMovimientoResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ObtenerMovimientoResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ObtenerMovimientoResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ObtenerMovimientoResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ObtenerMovimientoResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type ObtenerStockProductoResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *StockProducto
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *NoAutenticado
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *SinPermiso
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *ProductoNoEncontrado
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *ValidacionFallida
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *ErrorInterno
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *ProductosNoDisponible
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ObtenerStockProductoResponse) GetJSON200() *StockProducto {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSON401() *NoAutenticado {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSON403() *SinPermiso {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSON404() *ProductoNoEncontrado {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSON422() *ValidacionFallida {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSON500() *ErrorInterno {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSON503() *ProductosNoDisponible {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ObtenerStockProductoResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ObtenerStockProductoResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ObtenerStockProductoResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ObtenerStockProductoResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ObtenerStockProductoResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// RegistrarSalidaResponse201Headers the declared response headers of an HTTP 201 response for RegistrarSalida
-type RegistrarSalidaResponse201Headers struct {
-	Location *string
-}
-
-type RegistrarSalidaResponse struct {
+type CrearMovimientoResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Movimiento
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *PeticionInvalida
+	ApplicationproblemJSON400 *ErrorModel
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *NoAutenticado
+	ApplicationproblemJSON401 *ErrorModel
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *SinPermiso
+	ApplicationproblemJSON403 *ErrorModel
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *ProductoNoEncontrado
+	ApplicationproblemJSON404 *ErrorModel
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Conflicto
+	ApplicationproblemJSON409 *ErrorModel
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *ValidacionFallida
+	ApplicationproblemJSON422 *ErrorModel
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *ErrorInterno
+	ApplicationproblemJSON500 *ErrorModel
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *ProductosNoDisponible
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-	// Headers201 the parsed response headers for an HTTP 201 response
-	Headers201 *RegistrarSalidaResponse201Headers
+	ApplicationproblemJSON503 *ErrorModel
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r RegistrarSalidaResponse) GetJSON201() *Movimiento {
+func (r CrearMovimientoResponse) GetJSON201() *Movimiento {
 	return r.JSON201
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON400() *PeticionInvalida {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON400() *ErrorModel {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON401() *NoAutenticado {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON401() *ErrorModel {
 	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON403() *SinPermiso {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON403() *ErrorModel {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON404() *ProductoNoEncontrado {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON404() *ErrorModel {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON409() *Conflicto {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON409() *ErrorModel {
 	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON422() *ValidacionFallida {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON422() *ErrorModel {
 	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON500() *ErrorInterno {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON500() *ErrorModel {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSON503() *ProductosNoDisponible {
+func (r CrearMovimientoResponse) GetApplicationproblemJSON503() *ErrorModel {
 	return r.ApplicationproblemJSON503
 }
 
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RegistrarSalidaResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
 // GetBody returns the raw response body bytes
-func (r RegistrarSalidaResponse) GetBody() []byte {
+func (r CrearMovimientoResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r RegistrarSalidaResponse) Status() string {
+func (r CrearMovimientoResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -1780,7 +1267,7 @@ func (r RegistrarSalidaResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r RegistrarSalidaResponse) StatusCode() int {
+func (r CrearMovimientoResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -1788,80 +1275,147 @@ func (r RegistrarSalidaResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RegistrarSalidaResponse) ContentType() string {
+func (r CrearMovimientoResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-// RegistrarAjusteWithBodyWithResponse Registra un ajuste de stock
-//
-// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-func (c *ClientWithResponses) RegistrarAjusteWithBodyWithResponse(ctx context.Context, params *RegistrarAjusteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegistrarAjusteResponse, error) {
-	rsp, err := c.RegistrarAjusteWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRegistrarAjusteResponse(rsp)
+type SaludResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SalidaSaludBody
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
 }
 
-// RegistrarAjusteWithResponse Registra un ajuste de stock
-//
-// Corrige el stock por inventario físico, merma o error previo. La cantidad lleva signo (positiva suma, negativa resta) y el motivo es obligatorio. Se rechaza con 409 si el stock quedaría negativo.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /api/stock/ajustes (the `RegistrarAjuste` operationId).
-func (c *ClientWithResponses) RegistrarAjusteWithResponse(ctx context.Context, params *RegistrarAjusteParams, body RegistrarAjusteJSONRequestBody, reqEditors ...RequestEditorFn) (*RegistrarAjusteResponse, error) {
-	rsp, err := c.RegistrarAjuste(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRegistrarAjusteResponse(rsp)
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SaludResponse) GetJSON200() *SalidaSaludBody {
+	return r.JSON200
 }
 
-// RegistrarEntradaWithBodyWithResponse Registra una entrada de stock
-//
-// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-func (c *ClientWithResponses) RegistrarEntradaWithBodyWithResponse(ctx context.Context, params *RegistrarEntradaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegistrarEntradaResponse, error) {
-	rsp, err := c.RegistrarEntradaWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRegistrarEntradaResponse(rsp)
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SaludResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
 }
 
-// RegistrarEntradaWithResponse Registra una entrada de stock
-//
-// Aumenta el stock de un producto (compra, devolución, recepción). Verifica con el Servicio de Productos que el producto exista y esté activo.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /api/stock/entradas (the `RegistrarEntrada` operationId).
-func (c *ClientWithResponses) RegistrarEntradaWithResponse(ctx context.Context, params *RegistrarEntradaParams, body RegistrarEntradaJSONRequestBody, reqEditors ...RequestEditorFn) (*RegistrarEntradaResponse, error) {
-	rsp, err := c.RegistrarEntrada(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRegistrarEntradaResponse(rsp)
+// GetBody returns the raw response body bytes
+func (r SaludResponse) GetBody() []byte {
+	return r.Body
 }
 
-// ListarMovimientosWithResponse Lista el historial de movimientos
-//
-// Devuelve los movimientos del más reciente al más antiguo, con filtros opcionales por producto, tipo y rango de fechas. No consulta a Productos, así que también lista movimientos de productos que luego fueron desactivados.
+// Status returns HTTPResponse.Status
+func (r SaludResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SaludResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SaludResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DisponibilidadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SalidaSaludBody
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DisponibilidadResponse) GetJSON200() *SalidaSaludBody {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DisponibilidadResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DisponibilidadResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DisponibilidadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisponibilidadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisponibilidadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisponibilidadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListarExistenciasWithResponse Listar existencias registradas
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /api/stock/movimientos (the `ListarMovimientos` operationId).
+// Corresponds with GET /api/v1/existencias (the `ListarExistencias` operationId).
+func (c *ClientWithResponses) ListarExistenciasWithResponse(ctx context.Context, params *ListarExistenciasParams, reqEditors ...RequestEditorFn) (*ListarExistenciasResponse, error) {
+	rsp, err := c.ListarExistencias(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListarExistenciasResponse(rsp)
+}
+
+// ConsultarExistenciaWithResponse Consultar stock de un producto
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/existencias/{producto_id} (the `ConsultarExistencia` operationId).
+func (c *ClientWithResponses) ConsultarExistenciaWithResponse(ctx context.Context, productoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConsultarExistenciaResponse, error) {
+	rsp, err := c.ConsultarExistencia(ctx, productoId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConsultarExistenciaResponse(rsp)
+}
+
+// ListarMovimientosWithResponse Consultar historial de movimientos
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/movimientos (the `ListarMovimientos` operationId).
 func (c *ClientWithResponses) ListarMovimientosWithResponse(ctx context.Context, params *ListarMovimientosParams, reqEditors ...RequestEditorFn) (*ListarMovimientosResponse, error) {
 	rsp, err := c.ListarMovimientos(ctx, params, reqEditors...)
 	if err != nil {
@@ -1870,258 +1424,221 @@ func (c *ClientWithResponses) ListarMovimientosWithResponse(ctx context.Context,
 	return ParseListarMovimientosResponse(rsp)
 }
 
-// ObtenerMovimientoWithResponse Obtiene un movimiento por su identificador
+// CrearMovimientoWithBodyWithResponse Registrar entrada, salida o ajuste
 //
-// Devuelve un movimiento del historial por su UUID.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /api/stock/movimientos/{id} (the `ObtenerMovimiento` operationId).
-func (c *ClientWithResponses) ObtenerMovimientoWithResponse(ctx context.Context, id openapi_types.UUID, params *ObtenerMovimientoParams, reqEditors ...RequestEditorFn) (*ObtenerMovimientoResponse, error) {
-	rsp, err := c.ObtenerMovimiento(ctx, id, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseObtenerMovimientoResponse(rsp)
-}
-
-// ObtenerStockProductoWithResponse Obtiene el stock actual de un producto
-//
-// Devuelve el stock actual del producto. Verifica con el Servicio de Productos que exista y esté activo; si no tiene movimientos, su stock es 0.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /api/stock/productos/{producto_id} (the `ObtenerStockProducto` operationId).
-func (c *ClientWithResponses) ObtenerStockProductoWithResponse(ctx context.Context, productoId openapi_types.UUID, params *ObtenerStockProductoParams, reqEditors ...RequestEditorFn) (*ObtenerStockProductoResponse, error) {
-	rsp, err := c.ObtenerStockProducto(ctx, productoId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseObtenerStockProductoResponse(rsp)
-}
-
-// RegistrarSalidaWithBodyWithResponse Registra una salida de stock
-//
-// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-func (c *ClientWithResponses) RegistrarSalidaWithBodyWithResponse(ctx context.Context, params *RegistrarSalidaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegistrarSalidaResponse, error) {
-	rsp, err := c.RegistrarSalidaWithBody(ctx, params, contentType, body, reqEditors...)
+// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+func (c *ClientWithResponses) CrearMovimientoWithBodyWithResponse(ctx context.Context, params *CrearMovimientoParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CrearMovimientoResponse, error) {
+	rsp, err := c.CrearMovimientoWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseRegistrarSalidaResponse(rsp)
+	return ParseCrearMovimientoResponse(rsp)
 }
 
-// RegistrarSalidaWithResponse Registra una salida de stock
+// CrearMovimientoWithResponse Registrar entrada, salida o ajuste
 //
-// Disminuye el stock de un producto (venta, consumo, despacho). Se rechaza con 409 si la cantidad supera el stock disponible.
+// Entrada/salida requieren stock:operar; ajuste requiere stock:administrar y version_esperada. Repetir la misma clave, usuario y contenido devuelve el mismo movimiento (201); otra solicitud con esa clave devuelve 409. La reversa se registra como una operación inversa con una clave nueva y la referencia al movimiento original.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/stock/salidas (the `RegistrarSalida` operationId).
-func (c *ClientWithResponses) RegistrarSalidaWithResponse(ctx context.Context, params *RegistrarSalidaParams, body RegistrarSalidaJSONRequestBody, reqEditors ...RequestEditorFn) (*RegistrarSalidaResponse, error) {
-	rsp, err := c.RegistrarSalida(ctx, params, body, reqEditors...)
+// Corresponds with POST /api/v1/movimientos (the `CrearMovimiento` operationId).
+func (c *ClientWithResponses) CrearMovimientoWithResponse(ctx context.Context, params *CrearMovimientoParams, body CrearMovimientoJSONRequestBody, reqEditors ...RequestEditorFn) (*CrearMovimientoResponse, error) {
+	rsp, err := c.CrearMovimiento(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseRegistrarSalidaResponse(rsp)
+	return ParseCrearMovimientoResponse(rsp)
 }
 
-// ParseRegistrarAjusteResponse parses an HTTP response from a RegistrarAjusteWithResponse call
-func ParseRegistrarAjusteResponse(rsp *http.Response) (*RegistrarAjusteResponse, error) {
+// SaludWithResponse Comprobar proceso
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /healthz (the `Salud` operationId).
+func (c *ClientWithResponses) SaludWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SaludResponse, error) {
+	rsp, err := c.Salud(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaludResponse(rsp)
+}
+
+// DisponibilidadWithResponse Comprobar PostgreSQL
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /readyz (the `Disponibilidad` operationId).
+func (c *ClientWithResponses) DisponibilidadWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DisponibilidadResponse, error) {
+	rsp, err := c.Disponibilidad(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisponibilidadResponse(rsp)
+}
+
+// ParseListarExistenciasResponse parses an HTTP response from a ListarExistenciasWithResponse call
+func ParseListarExistenciasResponse(rsp *http.Response) (*ListarExistenciasResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &RegistrarAjusteResponse{
+	response := &ListarExistenciasResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest Movimiento
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PaginaExistencias
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON201 = &dest
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest PeticionInvalida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest NoAutenticado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SinPermiso
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest ProductoNoEncontrado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Conflicto
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidacionFallida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest ErrorInterno
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ProductosNoDisponible
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 201:
-		var headers RegistrarAjusteResponse201Headers
-		if values := rsp.Header.Values("Location"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.Location = &value
-		}
-		response.Headers201 = &headers
 	}
 
 	return response, nil
 }
 
-// ParseRegistrarEntradaResponse parses an HTTP response from a RegistrarEntradaWithResponse call
-func ParseRegistrarEntradaResponse(rsp *http.Response) (*RegistrarEntradaResponse, error) {
+// ParseConsultarExistenciaResponse parses an HTTP response from a ConsultarExistenciaWithResponse call
+func ParseConsultarExistenciaResponse(rsp *http.Response) (*ConsultarExistenciaResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &RegistrarEntradaResponse{
+	response := &ConsultarExistenciaResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest Movimiento
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Existencia
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON201 = &dest
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest PeticionInvalida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest NoAutenticado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SinPermiso
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest ProductoNoEncontrado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidacionFallida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest ErrorInterno
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ProductosNoDisponible
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 201:
-		var headers RegistrarEntradaResponse201Headers
-		if values := rsp.Header.Values("Location"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.Location = &value
-		}
-		response.Headers201 = &headers
 	}
 
 	return response, nil
@@ -2142,211 +1659,82 @@ func ParseListarMovimientosResponse(rsp *http.Response) (*ListarMovimientosRespo
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ListarMovimientosBody
+		var dest PaginaMovimientos
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest PeticionInvalida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest NoAutenticado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SinPermiso
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidacionFallida
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest ErrorInterno
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseObtenerMovimientoResponse parses an HTTP response from a ObtenerMovimientoWithResponse call
-func ParseObtenerMovimientoResponse(rsp *http.Response) (*ObtenerMovimientoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ObtenerMovimientoResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Movimiento
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest NoAutenticado
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SinPermiso
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest MovimientoNoEncontrado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidacionFallida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest ErrorInterno
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseObtenerStockProductoResponse parses an HTTP response from a ObtenerStockProductoWithResponse call
-func ParseObtenerStockProductoResponse(rsp *http.Response) (*ObtenerStockProductoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ObtenerStockProductoResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest StockProducto
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest NoAutenticado
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SinPermiso
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest ProductoNoEncontrado
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidacionFallida
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest ErrorInterno
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ProductosNoDisponible
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
 
 	}
 
 	return response, nil
 }
 
-// ParseRegistrarSalidaResponse parses an HTTP response from a RegistrarSalidaWithResponse call
-func ParseRegistrarSalidaResponse(rsp *http.Response) (*RegistrarSalidaResponse, error) {
+// ParseCrearMovimientoResponse parses an HTTP response from a CrearMovimientoWithResponse call
+func ParseCrearMovimientoResponse(rsp *http.Response) (*CrearMovimientoResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &RegistrarSalidaResponse{
+	response := &CrearMovimientoResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2360,63 +1748,89 @@ func ParseRegistrarSalidaResponse(rsp *http.Response) (*RegistrarSalidaResponse,
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest PeticionInvalida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest NoAutenticado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest SinPermiso
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest ProductoNoEncontrado
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Conflicto
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidacionFallida
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest ErrorInterno
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ProductosNoDisponible
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseSaludResponse parses an HTTP response from a SaludWithResponse call
+func ParseSaludResponse(rsp *http.Response) (*SaludResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SaludResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SalidaSaludBody
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
+		var dest ErrorModel
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2424,17 +1838,44 @@ func ParseRegistrarSalidaResponse(rsp *http.Response) (*RegistrarSalidaResponse,
 
 	}
 
+	return response, nil
+}
+
+// ParseDisponibilidadResponse parses an HTTP response from a DisponibilidadWithResponse call
+func ParseDisponibilidadResponse(rsp *http.Response) (*DisponibilidadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisponibilidadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
 	switch {
-	case rsp.StatusCode == 201:
-		var headers RegistrarSalidaResponse201Headers
-		if values := rsp.Header.Values("Location"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.Location = &value
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SalidaSaludBody
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
 		}
-		response.Headers201 = &headers
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	}
 
 	return response, nil
