@@ -22,6 +22,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -57,11 +59,13 @@ const (
 	audienciaJWT = "catalogo"
 )
 
-// stockFalso responde GET /api/v1/existencias/{id} como el Servicio de Stock
-// (contracts/externos/stock.yaml) y guarda las credenciales que recibe.
+// stockFalso responde como el Servicio de Stock (contracts/externos/stock.yaml)
+// GET /api/v1/existencias/{id} y el listado paginado GET /api/v1/existencias, y
+// guarda las credenciales y las páginas que recibe.
 type stockFalso struct {
 	mu        sync.Mutex
 	recibidas []credenciales
+	paginas   []string
 }
 
 type credenciales struct{ autorizacion, requestID string }
@@ -70,10 +74,32 @@ var rutaStock = regexp.MustCompile(`^/api/v1/existencias/([0-9a-f-]{36})$`)
 
 var existencias = map[string]int{idTeclado: 15, idMouse: 32, idHub: 8}
 
+// listadoStock es el listado que entrega el stockFalso: 150 existencias de otros
+// productos y al final las del catálogo, para que la API tenga que pedir dos
+// páginas de 100 para encontrarlas.
+var listadoStock = func() []map[string]any {
+	var listado []map[string]any
+	for i := range 150 {
+		listado = append(listado, existencia(fmt.Sprintf("10000000-0000-4000-8000-%012d", i), 1))
+	}
+	for _, id := range []string{idTeclado, idMouse, idHub} {
+		listado = append(listado, existencia(id, existencias[id]))
+	}
+	return listado
+}()
+
+func existencia(id string, cantidad int) map[string]any {
+	return map[string]any{"producto_id": id, "cantidad": cantidad, "version": 1, "actualizado_en": "2026-11-22T12:00:00Z"}
+}
+
 func (s *stockFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.recibidas = append(s.recibidas, credenciales{r.Header.Get("Authorization"), r.Header.Get("X-Request-Id")})
 	s.mu.Unlock()
+	if r.URL.Path == "/api/v1/existencias" {
+		s.listar(w, r)
+		return
+	}
 	m := rutaStock.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		http.NotFound(w, r)
@@ -87,18 +113,41 @@ func (s *stockFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"producto_id":    m[1],
-		"cantidad":       stock,
-		"version":        1,
-		"actualizado_en": "2026-11-22T12:00:00Z",
-	})
+	_ = json.NewEncoder(w).Encode(existencia(m[1], stock))
+}
+
+// listar responde una página del listado según `limite` y `desplazamiento`.
+func (s *stockFalso) listar(w http.ResponseWriter, r *http.Request) {
+	limite, err1 := strconv.Atoi(r.URL.Query().Get("limite"))
+	desde, err2 := strconv.Atoi(r.URL.Query().Get("desplazamiento"))
+	if err1 != nil || err2 != nil || limite < 1 || limite > 100 || desde < 0 {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = io.WriteString(w, `{"title":"Unprocessable Entity","status":422}`)
+		return
+	}
+	s.mu.Lock()
+	s.paginas = append(s.paginas, fmt.Sprintf("limite=%d desplazamiento=%d", limite, desde))
+	s.mu.Unlock()
+	datos := []map[string]any{}
+	if desde < len(listadoStock) {
+		datos = listadoStock[desde:min(desde+limite, len(listadoStock))]
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"datos": datos, "total": len(listadoStock)})
 }
 
 func (s *stockFalso) reiniciar() {
 	s.mu.Lock()
 	s.recibidas = nil
+	s.paginas = nil
 	s.mu.Unlock()
+}
+
+func (s *stockFalso) paginasPedidas() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.paginas)
 }
 
 func (s *stockFalso) copia() []credenciales {
@@ -456,6 +505,17 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	decodificar(t, r, &categorias)
 	esperar(t, r.estado == http.StatusOK && len(categorias) > 0, "categorías: %d %v", r.estado, categorias)
 	rep.agregar("/api/categorias: %d, %d categorías", r.estado, len(categorias))
+
+	// El catálogo pide el stock con el listado paginado de Stock (de a 100), no con
+	// una llamada por producto, y también reenvía el JWT y el X-Request-Id.
+	stock.reiniciar()
+	r = pedir(t, "/api/catalogo", map[string]string{"X-Request-Id": "e2e-listado"})
+	esperar(t, r.estado == http.StatusOK, "catálogo: %d", r.estado)
+	paginas := stock.paginasPedidas()
+	esperar(t, slices.Equal(paginas, []string{"limite=100 desplazamiento=0", "limite=100 desplazamiento=100"}), "páginas pedidas a Stock: %v", paginas)
+	listados := stock.copia()
+	esperar(t, len(listados) == 2 && listados[0] == credenciales{"Bearer " + tokens["admin"], "e2e-listado"}, "Stock recibió %+v", listados)
+	rep.agregar("Listado de Stock: %d páginas de 100 para encontrar los %d productos, sin consultas por producto", len(paginas), len(existencias))
 
 	// Modo de falla 17: el JWT y el X-Request-Id llegan a Stock.
 	stock.reiniciar()

@@ -36,6 +36,20 @@ func (s *stockFijo) StockDe(ctx context.Context, id string) (service.Existencia,
 	return service.Existencia{Stock: 10, ActualizadoEn: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}, nil
 }
 
+func (s *stockFijo) Existencias(ctx context.Context, ids []string) (map[string]service.Existencia, error) {
+	s.mu.Lock()
+	s.recibidas = sesion.De(ctx)
+	s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	resultado := make(map[string]service.Existencia, len(ids))
+	for _, id := range ids {
+		resultado[id] = service.Existencia{Stock: 10, ActualizadoEn: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}
+	}
+	return resultado, nil
+}
+
 // publicaciones simula la tabla items_catalogo en memoria.
 type publicaciones struct {
 	mu       sync.Mutex

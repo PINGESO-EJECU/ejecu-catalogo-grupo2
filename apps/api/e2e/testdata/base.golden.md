@@ -30,6 +30,7 @@ auditoria: a0000000-0000-4000-8000-000000000001 | catalogo.publicar producto_id=
 /api/catalogo/{id} inexistente: 404 problem+json
 /api/catalogo/{id} no UUID: 422 problem+json
 /api/categorias: 200, 2 categorías
+Listado de Stock: 2 páginas de 100 para encontrar los 3 productos, sin consultas por producto
 Reenvío a Stock: Bearer y X-Request-Id propagados
 prod /api/docs: 404
 prod /api/openapi.yaml: 404

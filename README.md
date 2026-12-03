@@ -54,10 +54,17 @@ edita a mano: si Stock publica un contrato nuevo, se reemplaza `contracts/extern
 y se vuelve a generar. El adaptador `internal/clientes/stock/fuente.go` reenvía el JWT
 como `Authorization: Bearer` y el `X-Request-Id`, con timeout de 5 s.
 
+`GET /api/catalogo` pide el stock con el listado paginado de Stock
+(`GET /api/v1/existencias`, de a 100), no con una llamada por producto. Deja de paginar
+apenas encuentra todos los productos pedidos, y los que Stock no lista quedan con stock 0
+(no aparecen). El detalle y el `POST` siguen usando `GET /api/v1/existencias/{id}`.
+
 `STOCK_URL` es obligatoria. Con `docker compose --profile dev up`, el servicio
 `stock-mock` levanta Prism con el contrato de Stock en `http://stock-mock:4010`. Prism
 exige credenciales: para probar a mano, enviar una cookie `sesion` o un encabezado
-`Authorization: Bearer` con cualquier valor.
+`Authorization: Bearer` con cualquier valor. Prism responde el listado con los datos de
+ejemplo del contrato (otro `producto_id`), así que contra `stock-mock` el catálogo sale
+vacío; el detalle y el `POST` sí funcionan.
 
 Productos sigue simulado (`internal/service/productos_simulados.go`) hasta tener su
 contrato.
