@@ -3,8 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/sesion"
 )
 
 type Estado struct {
@@ -117,6 +121,15 @@ type Publicaciones interface {
 	EstaVisible(ctx context.Context, productoID string) (bool, error)
 }
 
+// Auditoria registra quién hizo qué en las operaciones que cambian datos del
+// catálogo (DAS, sección 6). La fecha la pone la base. La implementa store.Postgres.
+type Auditoria interface {
+	Registrar(ctx context.Context, actor, accion string) error
+}
+
+// actorAnonimo es el actor de la auditoría mientras el JWT no se valide.
+const actorAnonimo = "anonimo"
+
 // Pagina indica qué parte de la lista se pide. Numero parte en 1.
 type Pagina struct {
 	Numero int
@@ -135,12 +148,13 @@ type Catalogo struct {
 	productos     FuenteProductos
 	stock         FuenteStock
 	publicaciones Publicaciones
+	auditoria     Auditoria
 	concurrencia  int // concurrencia debe ser mayor que 0: con 0 existencias se bloquea y con un valor negativo hace un panic
 }
 
-// NuevoCatalogo arma el service con sus dos fuentes y las publicaciones.
-func NuevoCatalogo(productos FuenteProductos, stock FuenteStock, publicaciones Publicaciones) *Catalogo {
-	return &Catalogo{productos: productos, stock: stock, publicaciones: publicaciones, concurrencia: 8}
+// NuevoCatalogo arma el service con sus dos fuentes, las publicaciones y la auditoría.
+func NuevoCatalogo(productos FuenteProductos, stock FuenteStock, publicaciones Publicaciones, auditoria Auditoria) *Catalogo {
+	return &Catalogo{productos: productos, stock: stock, publicaciones: publicaciones, auditoria: auditoria, concurrencia: 8}
 }
 
 // Consultar devuelve los productos publicados, visibles y vendibles (permite_venta y stock mayor a 0), filtrados por categoría si se indica, y la página pedida.
@@ -240,7 +254,22 @@ func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarPr
 	if err := c.publicaciones.Publicar(ctx, entrada.ProductoID, entrada.Visible); err != nil {
 		return ItemCatalogo{}, err
 	}
+	c.auditar(ctx, fmt.Sprintf("catalogo.publicar producto_id=%s visible=%t", entrada.ProductoID, entrada.Visible))
 	return armarItem(p, e), nil
+}
+
+// auditar registra quién hizo qué. Si falla, lo deja en el log y no tumba la operación.
+// El actor es el `sub` del JWT validado; mientras no se valide, "anonimo". Formato de
+// la acción: "catalogo.<verbo> clave=valor ...", por ejemplo
+// "catalogo.publicar producto_id=<uuid> visible=true".
+func (c *Catalogo) auditar(ctx context.Context, accion string) {
+	actor := sesion.De(ctx).Sujeto
+	if actor == "" {
+		actor = actorAnonimo
+	}
+	if err := c.auditoria.Registrar(ctx, actor, accion); err != nil {
+		slog.ErrorContext(ctx, "No se pudo registrar la auditoría", "accion", accion, "error", err)
+	}
 }
 
 // existencias consulta el stock de varios productos en paralelo.
