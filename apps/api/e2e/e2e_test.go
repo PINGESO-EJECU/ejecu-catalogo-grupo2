@@ -301,6 +301,22 @@ func revisarTabla(t *testing.T, ctx context.Context, db string, rep *reporte) {
 		t.Fatalf("contar publicaciones: %v", err)
 	}
 	rep.agregar("items_catalogo: %d publicaciones, %d visibles", publicadas, visibles)
+
+	// Cada publicación que funcionó deja quién, qué y cuándo; los rechazos (409 de
+	// los POST simultáneos, 404, 422) no dejan registro. Se ordena por acción para
+	// que el reporte no dependa de qué POST simultáneo ganó.
+	filas, err = conexion.Query(ctx, "SELECT actor || ' | ' || accion FROM auditoria WHERE fecha IS NOT NULL ORDER BY accion")
+	if err != nil {
+		t.Fatalf("leer auditoría: %v", err)
+	}
+	auditoria, err := pgx.CollectRows(filas, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("leer auditoría: %v", err)
+	}
+	esperar(t, len(auditoria) == publicadas, "auditoría con %d registros para %d publicaciones: %v", len(auditoria), publicadas, auditoria)
+	for _, registro := range auditoria {
+		rep.agregar("auditoria: %s", registro)
+	}
 }
 
 // revisarCatalogo cubre los modos de falla 5 a 11 y 17 de docs/modos-de-falla.md.

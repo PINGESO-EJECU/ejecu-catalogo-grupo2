@@ -19,7 +19,8 @@ import (
 var version = "dev"
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	// Logs JSON a stdout; todos llevan servicio y version (DAS, sección 8).
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("servicio", "catalogo", "version", version))
 	if len(os.Args) > 1 && os.Args[1] == "openapi" {
 		documento, err := api.Registrar(http.NewServeMux(), "dev", nil, nil).OpenAPI().YAML()
 		if err != nil {
@@ -60,7 +61,7 @@ func main() {
 	// Productos sigue simulado hasta tener su cliente. La base del catálogo solo
 	// guarda qué productos se publican; los datos del producto son de Productos.
 	db := store.Postgres{Pool: pool}
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, fuenteStock, db)
+	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, fuenteStock, db, db)
 	mux := http.NewServeMux()
 	api.Registrar(mux, entorno, db, catalogo)
 	servidor := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
@@ -70,7 +71,7 @@ func main() {
 		defer fin()
 		_ = servidor.Shutdown(limite)
 	}()
-	slog.Info("Iniciando servicio", "servicio", "catalogo", "version", version)
+	slog.Info("Iniciando servicio")
 	if err := servidor.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		slog.Error("Fallo del servidor")
 		os.Exit(1)

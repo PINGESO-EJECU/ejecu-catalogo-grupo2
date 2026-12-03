@@ -42,6 +42,11 @@ type publicaciones struct {
 	visibles map[string]bool
 }
 
+// sinAuditoria acepta todo lo que se audita; la auditoría se prueba en el service.
+type sinAuditoria struct{}
+
+func (sinAuditoria) Registrar(context.Context, string, string) error { return nil }
+
 // todoPublicado publica y deja visibles los tres productos simulados.
 func todoPublicado() *publicaciones {
 	return &publicaciones{visibles: map[string]bool{
@@ -87,7 +92,7 @@ func nuevaAPI(t *testing.T, stock service.FuenteStock) humatest.TestAPI {
 func nuevaAPICon(t *testing.T, stock service.FuenteStock, pub service.Publicaciones) humatest.TestAPI {
 	t.Helper()
 	_, humaAPI := humatest.New(t)
-	api.RegistrarCatalogo(humaAPI, service.NuevoCatalogo(service.ProductosSimulados{}, stock, pub))
+	api.RegistrarCatalogo(humaAPI, service.NuevoCatalogo(service.ProductosSimulados{}, stock, pub, sinAuditoria{}))
 	return humaAPI
 }
 
@@ -196,7 +201,7 @@ func (baseDisponible) Disponible(context.Context) error { return nil }
 func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 	stock := &stockFijo{}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado()))
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado(), sinAuditoria{}))
 
 	t.Run("desde la cookie, generando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo/"+idTeclado, nil)

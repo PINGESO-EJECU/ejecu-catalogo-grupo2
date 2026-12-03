@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
@@ -40,7 +41,7 @@ func Registrar(mux *http.ServeMux, entorno string, db Disponibilidad, catalogo *
 	}
 	servidor := humago.New(mux, config)
 	// Debe registrarse antes que las operaciones: Huma toma los middlewares al registrar.
-	servidor.UseMiddleware(credenciales)
+	servidor.UseMiddleware(credenciales, registrarRequest(slog.Default()))
 
 	huma.Register(servidor, huma.Operation{OperationID: "estado-catalogo", Method: http.MethodGet, Path: "/api/estado", Summary: "Estado de la plantilla, sin datos de negocio"}, func(ctx context.Context, entrada *struct{}) (*Salida, error) {
 		return &Salida{Body: service.ConsultarEstado()}, nil
