@@ -52,7 +52,7 @@ const (
 	publicacionesConcurrentes = 8
 )
 
-// stockFalso responde GET /api/stock/productos/{id} como el Servicio de Stock
+// stockFalso responde GET /api/v1/existencias/{id} como el Servicio de Stock
 // (contracts/externos/stock.yaml) y guarda las credenciales que recibe.
 type stockFalso struct {
 	mu        sync.Mutex
@@ -61,7 +61,7 @@ type stockFalso struct {
 
 type credenciales struct{ autorizacion, requestID string }
 
-var rutaStock = regexp.MustCompile(`^/api/stock/productos/([0-9a-f-]{36})$`)
+var rutaStock = regexp.MustCompile(`^/api/v1/existencias/([0-9a-f-]{36})$`)
 
 var existencias = map[string]int{idTeclado: 15, idMouse: 32, idHub: 8}
 
@@ -84,7 +84,8 @@ func (s *stockFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"producto_id":    m[1],
-		"stock_actual":   stock,
+		"cantidad":       stock,
+		"version":        1,
 		"actualizado_en": "2026-11-22T12:00:00Z",
 	})
 }

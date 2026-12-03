@@ -26,15 +26,13 @@ func NuevaFuente(urlBase string, timeout time.Duration) (*Fuente, error) {
 	return &Fuente{cliente: cliente}, nil
 }
 
-// StockDe consulta GET /api/stock/productos/{producto_id}.
+// StockDe consulta GET /api/v1/existencias/{producto_id}.
 func (f *Fuente) StockDe(ctx context.Context, productoID string) (service.Existencia, error) {
 	var id openapi_types.UUID
 	if err := id.UnmarshalText([]byte(productoID)); err != nil {
 		return service.Existencia{}, fmt.Errorf("%w: id %q no es UUID", service.ErrProductoNoEncontrado, productoID)
 	}
-	respuesta, err := f.cliente.ObtenerStockProductoWithResponse(
-		ctx, id, &ObtenerStockProductoParams{}, sesion.Reenviar,
-	)
+	respuesta, err := f.cliente.ConsultarExistenciaWithResponse(ctx, id, sesion.Reenviar)
 	if err != nil {
 		return service.Existencia{}, fmt.Errorf("%w: %v", service.ErrDependenciaNoDisponible, err)
 	}
@@ -43,13 +41,9 @@ func (f *Fuente) StockDe(ctx context.Context, productoID string) (service.Existe
 		if respuesta.JSON200 == nil {
 			return service.Existencia{}, fmt.Errorf("%w: Stock respondió 200 sin cuerpo JSON", service.ErrDependenciaNoDisponible)
 		}
-		cuerpo := respuesta.JSON200
-		if cuerpo.StockActual == nil || cuerpo.ActualizadoEn == nil {
-			return service.Existencia{}, fmt.Errorf("%w: Stock respondió 200 sin stock_actual o actualizado_en", service.ErrDependenciaNoDisponible)
-		}
 		return service.Existencia{
-			Stock:         *cuerpo.StockActual,
-			ActualizadoEn: *cuerpo.ActualizadoEn,
+			Stock:         respuesta.JSON200.Cantidad,
+			ActualizadoEn: respuesta.JSON200.ActualizadoEn,
 		}, nil
 	case http.StatusNotFound:
 		return service.Existencia{}, service.ErrProductoNoEncontrado

@@ -45,7 +45,7 @@ func TestStockDeConvierteLaRespuesta(t *testing.T) {
 		ruta = r.URL.Path
 		autorizacion = r.Header.Get("Authorization")
 		requestID = r.Header.Get("X-Request-Id")
-		responder(http.StatusOK, `{"producto_id":"`+idProducto+`","stock_actual":18,"actualizado_en":"2026-11-22T12:00:00Z"}`)(w, r)
+		responder(http.StatusOK, `{"producto_id":"`+idProducto+`","cantidad":18,"version":3,"actualizado_en":"2026-11-22T12:00:00Z"}`)(w, r)
 	})
 	ctx := sesion.Con(context.Background(), sesion.Credenciales{Token: "jwt-prueba", RequestID: "req-1"})
 
@@ -56,7 +56,7 @@ func TestStockDeConvierteLaRespuesta(t *testing.T) {
 	if e.Stock != 18 || !e.ActualizadoEn.Equal(time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)) {
 		t.Fatalf("existencia convertida: %+v", e)
 	}
-	if ruta != "/api/stock/productos/"+idProducto {
+	if ruta != "/api/v1/existencias/"+idProducto {
 		t.Fatalf("ruta llamada: %s", ruta)
 	}
 	if autorizacion != "Bearer jwt-prueba" || requestID != "req-1" {
