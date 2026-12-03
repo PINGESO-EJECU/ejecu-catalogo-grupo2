@@ -1,0 +1,31 @@
+# Dependabot abre los PR de actualización dependencias
+# Flujo de trabajo: Abre el PR, Pasa el pipeline, Merge y se debe actualizar la tabla del DAS manualmente
+# Importante: Si no pasa el PR es porque se no puede leer el token de sonar o la url.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ['/apps/api', '/apps/web/server']
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: America/Santiago }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: 'chore(deps)' }
+
+  - package-ecosystem: npm
+    directory: '/'
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: America/Santiago }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: 'chore(deps)' }
+
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: America/Santiago }
+    commit-message: { prefix: 'chore(ci)' }
+
+  - package-ecosystem: docker
+    directories: ['/apps/api', '/apps/web']
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: America/Santiago }
+    commit-message: { prefix: 'chore(deps)' }
+
+  - package-ecosystem: docker-compose
+    directory: '/'
+    schedule: { interval: weekly, day: monday, time: '09:00', timezone: America/Santiago }
+    commit-message: { prefix: 'chore(deps)' }
