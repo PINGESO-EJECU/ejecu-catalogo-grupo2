@@ -45,7 +45,7 @@ services:
   # Mock del servicio para testing (se puede quitar si se necesita)
   # Stock falso con el stock de los productos simulados (scripts/stock-demo.mjs).
   stock-mock:
-    image: node:22.22.0-alpine3.23@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    image: node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f
     profiles: [dev]
     volumes: ['./scripts/stock-demo.mjs:/app/stock-demo.mjs:ro']
     command: [node, /app/stock-demo.mjs]
