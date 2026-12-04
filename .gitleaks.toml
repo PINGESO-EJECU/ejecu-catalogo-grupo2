@@ -4,9 +4,12 @@ title = "Catalogo: reglas de secretos"
 useDefault = true
 
 # Identificador publico de SonarQube, no es un token de autenticacion.
-# Solo se permite esta linea exacta; no se excluyen archivos ni commits.
+# Solo se permiten estas lineas exactas; no se excluyen archivos ni commits.
 [[allowlists]]
 description = "Clave publica estable del proyecto SonarQube"
 targetRules = ["generic-api-key"]
 regexTarget = "line"
-regexes = ['''^sonar\.projectKey=ejecu-catalogo-grupo2$''']
+regexes = [
+  '''(?m)^sonar\.projectKey=ejecu-catalogo-grupo2\r?$''',
+  '''(?m)^sonar\.projectKey=valecit-a_catalogo-grupo-2\r?$''',
+]
