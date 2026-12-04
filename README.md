@@ -22,7 +22,7 @@ Copiar `.env.example` a `.env`, reemplazar usuario, contraseña, base y URLs. Lo
 docker compose --profile dev up -d --build
 ```
 
-El perfil `dev` agrega los servicios simulados que la API necesita en local: `stock-mock` (Stock con Prism) e `identidad-dev` (JWKS y tokens de prueba). Sin ese perfil, las consultas responden 503 (Stock no responde) o 401 (no hay JWKS).
+El perfil `dev` agrega los servicios simulados que la API necesita en local: `stock-mock` (Stock falso con los productos simulados) e `identidad-dev` (JWKS y tokens de prueba). Sin ese perfil, las consultas responden 503 (Stock no responde) o 401 (no hay JWKS).
 
 Web: http://localhost:5120. API: http://localhost:5121. Documentación: http://localhost:5121/api/docs. Los puertos 5120/5121 son provisionales: confirmar el número N del servicio con el profesor.
 
@@ -60,11 +60,11 @@ apenas encuentra todos los productos pedidos, y los que Stock no lista quedan co
 (no aparecen). El detalle y el `POST` siguen usando `GET /api/v1/existencias/{id}`.
 
 `STOCK_URL` es obligatoria. Con `docker compose --profile dev up`, el servicio
-`stock-mock` levanta Prism con el contrato de Stock en `http://stock-mock:4010`. Prism
-exige credenciales: para probar a mano, enviar una cookie `sesion` o un encabezado
-`Authorization: Bearer` con cualquier valor. Prism responde el listado con los datos de
-ejemplo del contrato (otro `producto_id`), así que contra `stock-mock` el catálogo sale
-vacío; el detalle y el `POST` sí funcionan.
+`stock-mock` corre `scripts/stock-demo.mjs` en `http://stock-mock:4010`: responde como el
+contrato de Stock (listado paginado y detalle), con el stock de los tres productos
+simulados (teclado 15, mouse 32, hub 8). No valida credenciales. Antes se usaba Prism, pero
+Prism responde el listado con el `producto_id` de ejemplo del contrato y el catálogo
+salía vacío.
 
 Productos sigue simulado (`internal/service/productos_simulados.go`) hasta tener su
 contrato.

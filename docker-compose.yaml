@@ -43,27 +43,16 @@ services:
     cap_drop: [ALL]
     read_only: true
   # Mock del servicio para testing (se puede quitar si se necesita)
+  # Stock falso con el stock de los productos simulados (scripts/stock-demo.mjs).
   stock-mock:
     image: node:22.22.0-alpine3.23@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
     profiles: [dev]
-    working_dir: /contratos
-    volumes: ['./contracts/externos:/contratos:ro']
-    command:
-      [
-        npx,
-        --yes,
-        '@stoplight/prism-cli@5.16.0',
-        mock,
-        -h,
-        0.0.0.0,
-        -p,
-        '4010',
-        stock.yaml,
-      ]
+    volumes: ['./scripts/stock-demo.mjs:/app/stock-demo.mjs:ro']
+    command: [node, /app/stock-demo.mjs]
     ports: ['127.0.0.1:4010:4010']
-  # Identidad falsa SOLO para desarrollo (apps/api/cmd/identidad-dev): sirve el JWKS
-  # y entrega tokens de prueba en GET /dev/token?perfil=admin|operacion. No es parte
-  # de la imagen de la API. Se reemplaza por el servicio de Identidad real.
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
   identidad-dev:
     image: golang:1.26.11-alpine3.23@sha256:db99415e2625ce0ee03eed09edf7f32ae8c58dc399f28cc602a87fe7238119e4
     profiles: [dev]
