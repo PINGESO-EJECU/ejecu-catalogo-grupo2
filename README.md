@@ -173,18 +173,25 @@ Los productos simulados son `3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60` (teclado),
 (hub). Publicar dos veces el mismo responde 409. La primera vez que se levanta,
 `identidad-dev` tarda un poco porque compila con `go run`.
 
-## GitHub y SonarQube
+## GitHub y SonarQube Cloud
 
-Para conectar SonarQube local con los runners de GitHub mediante el túnel HTTPS del ejemplo, seguir [esta guía](docs/sonarqube-docker.md).
+El análisis corre en SonarQube Cloud (https://sonarcloud.io), organización `valecit-a`, proyecto `valecit-a_catalogo-grupo-2`. Ya no hace falta levantar SonarQube local ni el túnel: `compose.sonarqube.yaml` y `scripts/preparar-sonarqube.ps1` quedan solo como alternativa local.
 
-La CI exige `calidad`, `seguridad` e `imagen`. No se omite SonarQube si faltan sus secrets: calidad quedará bloqueado hasta configurar el proyecto. Ver `docs/solicitud-sonarqube.md`.
+El proyecto se creó a mano en una organización personal de SonarQube Cloud, como los demás grupos de `PINGESO-EJECU`: importar la organización del curso requiere ser administrador de ella en GitHub. Por eso el análisis es solo desde la CI (no hay Automatic Analysis).
+
+Configuración, una sola vez:
+
+1. En sonarcloud.io, en el proyecto, definir New Code (Previous version) y el Quality Gate del DAS.
+2. Generar un token (My Account > Security) y cargarlo como secret `SONAR_TOKEN` en GitHub Actions y en Dependabot. El secret `SONAR_HOST_URL` ya no se usa.
+
+La CI exige `calidad`, `seguridad` e `imagen`. Si falta `SONAR_TOKEN`, calidad queda bloqueado. El scan espera el Quality Gate y falla si queda rojo.
 
 Después del primer push, configurar protección de `main`: PR obligatorio, al menos una aprobación de otra persona y los tres checks requeridos. No habilitar bypass para integrar PR con fallas.
 
 ## Pendientes del Hito 0
 
 - Confirmar número del servicio, alcance y dependencias con el documento de componentes.
-- Crear SonarQube y cargar SONAR_TOKEN y SONAR_HOST_URL directamente en GitHub Actions Secrets.
+- Cargar SONAR_TOKEN de SonarQube Cloud en GitHub Actions Secrets y en Dependabot Secrets.
 - Confirmar la clave SonarQube propuesta y definir New Code y Quality Gate.
 - Agregar seed cuando exista esquema de catálogo y app de desarrollo con mocks MSW.
 - Acordar con Identidad (grupo 6) la URL del JWKS, el emisor, la audiencia y los nombres de claims y permisos, y reemplazar `identidad-dev`.

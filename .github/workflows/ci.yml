@@ -39,29 +39,20 @@ jobs:
           git show origin/main:contracts/openapi.yaml > /tmp/base.yaml
           go run github.com/oasdiff/oasdiff@${OASDIFF_VERSION} breaking /tmp/base.yaml contracts/openapi.yaml --fail-on ERR
       - run: pnpm test:e2e:api # binario con -cover, deja cobertura en GOCOVERDIR
-      - name: Preparar conexion SonarQube
+      # SonarQube Cloud (sonarcloud.io). Desactivar "Automatic Analysis" en el proyecto para usar este scan.
+      - name: Verificar token de SonarQube Cloud
         env:
-          INPUT_SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
-          INPUT_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: |
-          CLEAN_URL=$(printf '%s' "$INPUT_SONAR_HOST_URL" | tr -d '[:space:]')
-          CLEAN_TOKEN=$(printf '%s' "$INPUT_SONAR_TOKEN" | tr -d '[:space:]')
-          test -n "$CLEAN_TOKEN" || { echo 'Falta SONAR_TOKEN en Actions Secrets'; exit 1; }
-          echo "::add-mask::$CLEAN_TOKEN"
-          case "$CLEAN_URL" in
-            https://*) ;;
-            *) echo 'SONAR_HOST_URL debe ser la URL HTTPS del tunel, no localhost'; exit 1 ;;
-          esac
-          printf 'SONAR_HOST_URL=%s\nSONAR_TOKEN=%s\n' "$CLEAN_URL" "$CLEAN_TOKEN" >> "$GITHUB_ENV"
-          curl --fail --silent --show-error --max-time 30 "${CLEAN_URL%/}/api/system/status" | python3 -c 'import json,sys; s=json.load(sys.stdin); print("SonarQube:", s.get("status")); sys.exit(0 if s.get("status")=="UP" else 1)'
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: test -n "$SONAR_TOKEN" || { echo 'Falta SONAR_TOKEN en Actions Secrets'; exit 1; }
       - uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:
-          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
-      - uses: SonarSource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa # v1.2.1
-        env:
-          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          # El scan espera el Quality Gate y falla si queda rojo; eso bloquea el merge.
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=600
 
   seguridad:
     runs-on: ubuntu-24.04
