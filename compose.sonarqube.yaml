@@ -17,7 +17,7 @@ services:
     restart: unless-stopped
 
   sonarqube:
-    image: sonarqube:26.11.0.134175-community@sha256:1ce197471f5f2bac347694a336862fd2c23e9f57c6edb46acebbfbe70f2c7d9c
+    image: sonarqube:26.12.0.136340-community@sha256:94ee8e7807f7eabc591eb00000a71d6d4e13327e631a3af0cd9b8abe2d3d6be6
     depends_on:
       sonar-db:
         condition: service_healthy
