@@ -27,8 +27,16 @@ function cliente({ baseUrl, token }: Conexion) {
   })
 }
 
-function revisar(response: Response, accion: string) {
-  if (!response.ok) throw new Error(mensajes[response.status] ?? `No se pudo ${accion}`)
+function revisar(
+  response: Response,
+  accion: string,
+  propios: Record<number, string> = {},
+) {
+  if (!response.ok) {
+    throw new Error(
+      propios[response.status] ?? mensajes[response.status] ?? `No se pudo ${accion}`,
+    )
+  }
 }
 
 /** Productos visibles y vendibles, los que puede ocultar o quitar el administrador. */
@@ -56,16 +64,23 @@ export async function publicarProducto(
   return data as ItemCatalogo
 }
 
+/**
+ * Cambia la visibilidad. Con `version` (la del ítem leído), la API rechaza el cambio
+ * con 409 si otra persona modificó la publicación entretanto.
+ */
 export async function cambiarVisibilidad(
   conexion: Conexion,
   productoId: string,
   visible: boolean,
+  version?: number,
 ): Promise<void> {
   const { response } = await cliente(conexion).PATCH('/api/catalogo/{id}', {
     params: { path: { id: productoId } },
-    body: { visible },
+    body: { visible, version },
   })
-  revisar(response, 'cambiar la visibilidad')
+  revisar(response, 'cambiar la visibilidad', {
+    409: 'Otra persona cambió este producto; se recargó la lista, vuelve a intentarlo',
+  })
 }
 
 export async function quitarProducto(

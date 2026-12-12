@@ -16,7 +16,7 @@ POST /api/catalogo producto ya publicado: 409 problem+json
 POST /api/catalogo producto inexistente: 404 problem+json
 POST /api/catalogo producto_id no UUID: 422 problem+json
 POST /api/catalogo precio (dato de Productos): 422 problem+json
-Columnas propias del catálogo: auditoria.id, auditoria.actor, auditoria.accion, auditoria.fecha, items_catalogo.producto_id, items_catalogo.visible, items_catalogo.creado_en, items_catalogo.actualizado_en
+Columnas propias del catálogo: auditoria.id, auditoria.actor, auditoria.accion, auditoria.fecha, items_catalogo.producto_id, items_catalogo.visible, items_catalogo.creado_en, items_catalogo.actualizado_en, items_catalogo.version
 items_catalogo: 3 publicaciones, 3 visibles
 auditoria: a0000000-0000-4000-8000-000000000001 | catalogo.publicar producto_id=3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60 visible=true
 auditoria: a0000000-0000-4000-8000-000000000001 | catalogo.publicar producto_id=8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d visible=true
@@ -34,6 +34,9 @@ Listado de Stock: 2 páginas de 100 para encontrar los 3 productos, sin consulta
 Reenvío a Stock: Bearer y X-Request-Id propagados
 PATCH /api/catalogo/{id} ocultar: 200
 PATCH /api/catalogo/{id} mostrar: 200
+8 PATCH simultáneos con la misma versión: 1 con 200, 7 con 409 problem+json
+PATCH /api/catalogo/{id} con versión vieja: 409 problem+json
+Versión después de un cambio aceptado: +1
 PATCH /api/catalogo/{id} inexistente: 404 problem+json
 PATCH /api/catalogo/{id} no UUID: 422 problem+json
 DELETE /api/catalogo/{id}: 204
@@ -47,3 +50,4 @@ Stock no disponible: 503 problem+json
 Productos no disponible: 503 problem+json
 PostgreSQL sin migraciones: /readyz 503
 PostgreSQL no disponible: /readyz 503
+Seed de desarrollo aplicado dos veces: 3 publicaciones visibles, sin duplicados

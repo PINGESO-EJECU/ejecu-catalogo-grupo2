@@ -53,8 +53,9 @@ func (s *stockFijo) Existencias(ctx context.Context, ids []string) (map[string]s
 
 // publicaciones simula la tabla items_catalogo en memoria.
 type publicaciones struct {
-	mu       sync.Mutex
-	visibles map[string]bool
+	mu        sync.Mutex
+	visibles  map[string]bool
+	versiones map[string]int32
 }
 
 // sinAuditoria acepta todo lo que se audita; la auditoría se prueba en el service.
@@ -71,42 +72,63 @@ func todoPublicado() *publicaciones {
 	}}
 }
 
-func (p *publicaciones) Publicar(_ context.Context, id string, visible bool) error {
+func (p *publicaciones) Publicar(_ context.Context, id string, visible bool) (service.Publicacion, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if _, ok := p.visibles[id]; ok {
-		return service.ErrProductoYaEnCatalogo
+		return service.Publicacion{}, service.ErrProductoYaEnCatalogo
 	}
 	p.visibles[id] = visible
-	return nil
+	p.fijarVersion(id, 1)
+	return service.Publicacion{ProductoID: id, Visible: visible, Version: 1}, nil
 }
 
-func (p *publicaciones) Visibles(context.Context) ([]string, error) {
+func (p *publicaciones) Visibles(context.Context) ([]service.Publicacion, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var ids []string
+	var pubs []service.Publicacion
 	for id, visible := range p.visibles {
 		if visible {
-			ids = append(ids, id)
+			pubs = append(pubs, service.Publicacion{ProductoID: id, Visible: true, Version: p.versionDe(id)})
 		}
 	}
-	return ids, nil
+	return pubs, nil
 }
 
-func (p *publicaciones) EstaVisible(_ context.Context, id string) (bool, error) {
+func (p *publicaciones) EstaVisible(_ context.Context, id string) (service.Publicacion, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.visibles[id], nil
+	visible := p.visibles[id]
+	return service.Publicacion{ProductoID: id, Visible: visible, Version: p.versionDe(id)}, visible, nil
 }
 
-func (p *publicaciones) CambiarVisibilidad(_ context.Context, id string, visible bool) error {
+func (p *publicaciones) CambiarVisibilidad(_ context.Context, id string, visible bool, version *int32) (service.Publicacion, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if _, ok := p.visibles[id]; !ok {
-		return service.ErrProductoNoEncontrado
+		return service.Publicacion{}, service.ErrProductoNoEncontrado
+	}
+	if version != nil && *version != p.versionDe(id) {
+		return service.Publicacion{}, service.ErrVersionDesactualizada
 	}
 	p.visibles[id] = visible
-	return nil
+	p.fijarVersion(id, p.versionDe(id)+1)
+	return service.Publicacion{ProductoID: id, Visible: visible, Version: p.versionDe(id)}, nil
+}
+
+// versionDe devuelve la versión de la publicación; las que no se cambiaron están en 1.
+func (p *publicaciones) versionDe(id string) int32 {
+	if v, ok := p.versiones[id]; ok {
+		return v
+	}
+	return 1
+}
+
+func (p *publicaciones) fijarVersion(id string, version int32) {
+	if p.versiones == nil {
+		p.versiones = map[string]int32{}
+	}
+	p.versiones[id] = version
 }
 
 func (p *publicaciones) Eliminar(_ context.Context, id string) error {
@@ -348,6 +370,19 @@ func TestActualizarYEliminarCatalogoEndpoints(t *testing.T) {
 		if item.ID != idTeclado || item.Disponible {
 			t.Fatalf("ítem devuelto inesperado: %+v", item)
 		}
+	})
+
+	t.Run("PATCH /api/catalogo/{id} con una versión vieja responde 409", func(t *testing.T) {
+		// El subtest anterior ya subió la versión del teclado a 2.
+		resp := humaAPI.Patch("/api/catalogo/"+idTeclado, map[string]any{"visible": true, "version": 1})
+		esperarEstado(t, resp, http.StatusConflict)
+		resp = humaAPI.Patch("/api/catalogo/"+idTeclado, map[string]any{"visible": true, "version": 2})
+		esperarEstado(t, resp, http.StatusOK)
+		var item service.ItemCatalogo
+		if err := json.Unmarshal(resp.Body.Bytes(), &item); err != nil || item.Version != 3 {
+			t.Fatalf("versión devuelta: %+v, err=%v", item, err)
+		}
+		esperarEstado(t, humaAPI.Patch("/api/catalogo/"+idTeclado, map[string]any{"visible": true, "version": 0}), http.StatusUnprocessableEntity)
 	})
 
 	t.Run("PATCH /api/catalogo/{id} responde 404 si no está publicado", func(t *testing.T) {

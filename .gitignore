@@ -13,3 +13,7 @@ coverage.out
 # Paquete npm de microcomponentes (pnpm build:paquete) y contrato copiado al publicar.
 apps/web/paquete/
 apps/web/openapi.yaml
+
+# Playwright
+apps/web/playwright-report/
+apps/web/test-results/

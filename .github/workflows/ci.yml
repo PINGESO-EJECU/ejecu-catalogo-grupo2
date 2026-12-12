@@ -34,6 +34,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cd apps/api && go mod verify
       - run: pnpm verify
+      # Microcomponentes en un navegador real, sobre la app de desarrollo con mocks MSW.
+      - run: pnpm --filter @pingeso-ejecu/catalogo-ui exec playwright install --with-deps chromium
+      - run: pnpm test:e2e:web
       - run: pnpm codegen && git diff --exit-code
       - run: node scripts/verificar-go.mjs
       - name: contrato compatible con main

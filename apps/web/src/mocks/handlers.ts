@@ -3,12 +3,18 @@ import { categoriasDemo, productosDemo, type ItemCatalogo } from './datos'
 
 // Handlers MSW con el comportamiento del contrato del Catálogo. Los usan la app de
 // desarrollo (src/mocks/navegador.ts) y las pruebas. Guardan en memoria qué
-// productos están publicados y visibles; `reiniciarMocks` vuelve al estado inicial.
+// productos están publicados y visibles, y la versión de cada publicación;
+// `reiniciarMocks` vuelve al estado inicial.
 const publicados = new Map<string, boolean>()
+const versiones = new Map<string, number>()
 
 export function reiniciarMocks() {
   publicados.clear()
-  for (const p of productosDemo) publicados.set(p.id, true)
+  versiones.clear()
+  for (const p of productosDemo) {
+    publicados.set(p.id, true)
+    versiones.set(p.id, 1)
+  }
 }
 reiniciarMocks()
 
@@ -18,7 +24,11 @@ const problema = (status: number, title: string, detail: string) =>
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 
-const visibles = () => productosDemo.filter((p) => publicados.get(p.id))
+const conVersion = (p: ItemCatalogo): ItemCatalogo => ({
+  ...p,
+  version: versiones.get(p.id) ?? 1,
+})
+const visibles = () => productosDemo.filter((p) => publicados.get(p.id)).map(conVersion)
 const buscar = (id: string) => productosDemo.find((p) => p.id === id)
 const esUUID = (id: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
@@ -49,7 +59,7 @@ export const handlers = [
     if (!producto || !publicados.get(id)) {
       return problema(404, 'Not Found', 'producto no encontrado en el catálogo')
     }
-    return HttpResponse.json(producto)
+    return HttpResponse.json(conVersion(producto))
   }),
   http.post('*/api/catalogo', async ({ request }) => {
     const cuerpo = (await request.json()) as { producto_id: string; visible?: boolean }
@@ -62,17 +72,25 @@ export const handlers = [
       return problema(409, 'Conflict', 'el producto ya está agregado en el catálogo')
     }
     publicados.set(producto.id, cuerpo.visible ?? true)
-    return HttpResponse.json(producto, { status: 201 })
+    versiones.set(producto.id, 1)
+    return HttpResponse.json(conVersion(producto), { status: 201 })
   }),
   http.patch('*/api/catalogo/:id', async ({ params, request }) => {
     const id = String(params.id)
-    const { visible } = (await request.json()) as { visible: boolean }
+    const { visible, version } = (await request.json()) as {
+      visible: boolean
+      version?: number
+    }
     const producto = buscar(id)
     if (!producto || !publicados.has(id)) {
       return problema(404, 'Not Found', 'producto no encontrado en el catálogo')
     }
+    if (version !== undefined && version !== versiones.get(id)) {
+      return problema(409, 'Conflict', 'la publicación cambió desde que se leyó')
+    }
     publicados.set(id, visible)
-    const actualizado: ItemCatalogo = { ...producto, disponible: visible }
+    versiones.set(id, (versiones.get(id) ?? 1) + 1)
+    const actualizado: ItemCatalogo = { ...conVersion(producto), disponible: visible }
     return HttpResponse.json(actualizado)
   }),
   http.delete('*/api/catalogo/:id', ({ params }) => {

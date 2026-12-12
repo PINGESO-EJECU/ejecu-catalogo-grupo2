@@ -30,6 +30,7 @@ const item = (
   stock,
   disponible: stock > 0,
   actualizado_en: '2026-12-01T12:00:00Z',
+  version: 1,
 })
 
 export const productosDemo: ItemCatalogo[] = [

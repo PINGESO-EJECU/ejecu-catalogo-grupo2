@@ -17,7 +17,8 @@
     "test:e2e:api:golden": "node scripts/e2e.mjs --actualizar",
     "codegen": "node scripts/codegen.mjs",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:api",
-    "build:paquete": "pnpm --filter @pingeso-ejecu/catalogo-ui build:paquete"
+    "build:paquete": "pnpm --filter @pingeso-ejecu/catalogo-ui build:paquete",
+    "test:e2e:web": "pnpm --filter @pingeso-ejecu/catalogo-ui test:e2e"
   },
   "devDependencies": {
     "oxlint": "catalog:",

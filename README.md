@@ -36,6 +36,8 @@ pnpm test:e2e:api
 
 El E2E (`apps/api/e2e/`) levanta PostgreSQL con Testcontainers, o usa `TEST_DATABASE_URL`, aplica las migraciones goose en una base nueva, inicia el binario real, valida el JWT contra un JWKS falso (401 sin token, 403 sin permiso), publica productos con `POST /api/catalogo` (incluidas publicaciones simultáneas del mismo producto), revisa la tabla `auditoria` y compara el reporte con `apps/api/e2e/testdata/base.golden.md`. Para regenerar el golden: `pnpm test:e2e:api:golden`. La cobertura Go se obtiene del binario compilado con `-cover` y de la propia prueba, y la del frontend de Vitest.
 
+`pnpm test:e2e:web` corre las pruebas Playwright de los microcomponentes (`apps/web/e2e/`) en Chromium, sobre la app de desarrollo con los mocks MSW: filtro por categoría y detalle, aviso de producto inexistente, y en Administración ocultar, quitar con confirmación, publicar (con validación y 409), mostrar y el rechazo de una versión vieja. La primera vez hay que instalar el navegador con `pnpm --filter @pingeso-ejecu/catalogo-ui exec playwright install chromium`; con `PLAYWRIGHT_CHROME=<ruta>` se usa un Chrome ya instalado.
+
 `pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/api/schema.d.ts`; ambos se commitean. `make generate` en `apps/api` genera el repositorio SQL con sqlc. La API sigue Handler → Service → Store. `/api/estado` solo informa que el servicio está arriba; no expone datos del catálogo.
 
 ## Microcomponentes
@@ -74,7 +76,7 @@ mismos handlers sirven en las pruebas (`msw/node`). El worker de MSW
 (`public/mockServiceWorker.js`) solo se sirve en desarrollo y no entra al build.
 
 Diferencias con el DAS: los componentes usan `@base-ui/react` directamente (diálogo de
-confirmación) en vez de los generados por la CLI de shadcn, y aún no hay pruebas Playwright.
+confirmación) en vez de los generados por la CLI de shadcn.
 
 ## Publicación
 
@@ -196,7 +198,9 @@ se cae.
 
 ## Demo local
 
-Con `.env` creado desde `.env.example` y `docker compose --profile dev up -d --build`:
+Con `.env` creado desde `.env.example` y `docker compose --profile dev up -d --build`. El
+servicio `seed` del perfil `dev` publica los tres productos de demo
+(`apps/api/db/seed/dev.sql`) al levantar, así que el catálogo no parte vacío:
 
 ```sh
 # 1. Sin token: 401 problem+json
@@ -207,10 +211,21 @@ TOKEN_OPERACION=$(curl -s "http://localhost:8090/dev/token?perfil=operacion")
 curl -i -X POST -H "Authorization: Bearer $TOKEN_OPERACION" -H 'Content-Type: application/json' \
   -d '{"producto_id":"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"}' http://localhost:5121/api/catalogo
 
-# 3. Perfil admin publicando un producto: 201
+# 3. Perfil admin: el seed ya publicó el teclado (409); al quitarlo y publicarlo, 201
 TOKEN=$(curl -s "http://localhost:8090/dev/token?perfil=admin")
 curl -i -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"producto_id":"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"}' http://localhost:5121/api/catalogo
+curl -i -X DELETE -H "Authorization: Bearer $TOKEN" \
+  http://localhost:5121/api/catalogo/3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
+curl -i -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"producto_id":"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"}' http://localhost:5121/api/catalogo
+
+# 3b. Control de versión: el PATCH con la versión leída (1) responde 200 y sube a 2;
+#     repetirlo con la versión 1 responde 409
+curl -i -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"visible":false,"version":1}' http://localhost:5121/api/catalogo/8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d
+curl -i -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"visible":true,"version":1}' http://localhost:5121/api/catalogo/8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d
 
 # 4. La línea JSON de cada request en el log de la API
 docker compose logs backend | grep '"msg":"request"'
@@ -224,7 +239,8 @@ cd apps/api && go test ./internal/api -run Acceso -v
 
 Los productos simulados son `3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60` (teclado),
 `8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d` (mouse) y `c5e8f1a2-9b3c-4d6e-a7f8-2b3c4d5e6f70`
-(hub). Publicar dos veces el mismo responde 409. La primera vez que se levanta,
+(hub). Publicar dos veces el mismo responde 409. Cada ítem trae `version`: un `PATCH` que la
+envía solo se aplica si nadie cambió la publicación desde que se leyó; si no, 409. La primera vez que se levanta,
 `identidad-dev` tarda un poco porque compila con `go run`.
 
 ## GitHub y SonarQube Cloud

@@ -31,7 +31,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
-    "build:paquete": "vite build --config vite.paquete.config.ts && tsc -p tsconfig.paquete.json && node -e \"require('node:fs').cpSync('src/api/schema.d.ts','paquete/tipos/api/schema.d.ts')\""
+    "build:paquete": "vite build --config vite.paquete.config.ts && tsc -p tsconfig.paquete.json && node -e \"require('node:fs').cpSync('src/api/schema.d.ts','paquete/tipos/api/schema.d.ts')\"",
+    "test:e2e": "playwright test"
   },
   "peerDependencies": {
     "react": "^19.2.0",
@@ -58,6 +59,7 @@
     "react-router": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "@tanstack/react-query": "catalog:"
+    "@tanstack/react-query": "catalog:",
+    "@playwright/test": "catalog:"
   }
 }

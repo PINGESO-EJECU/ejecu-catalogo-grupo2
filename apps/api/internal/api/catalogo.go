@@ -47,7 +47,8 @@ type EntradaAgregarProductoCatalogo struct {
 type EntradaActualizarVisibilidadCatalogo struct {
 	ID   string `path:"id" format:"uuid" example:"3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60" doc:"Identificador único del producto (UUID)"`
 	Body struct {
-		Visible *bool `json:"visible" required:"true" example:"false" doc:"Indica si el producto queda visible en el catálogo"`
+		Visible *bool  `json:"visible" required:"true" example:"false" doc:"Indica si el producto queda visible en el catálogo"`
+		Version *int32 `json:"version,omitempty" required:"false" minimum:"1" example:"1" doc:"Versión leída de la publicación (campo version del ítem). Si no coincide con la guardada, responde 409 y no cambia nada"`
 	}
 }
 
@@ -159,12 +160,12 @@ func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 		Method:      http.MethodPatch,
 		Path:        "/api/catalogo/{id}",
 		Summary:     "Cambiar visibilidad de un producto en catálogo",
-		Description: "Actualiza si un producto ya publicado en el catálogo está visible para la venta.",
+		Description: "Actualiza si un producto ya publicado en el catálogo está visible para la venta. Con `version`, el cambio solo se aplica si nadie modificó la publicación desde que se leyó; si no, responde 409.",
 		Tags:        []string{"Catálogo"},
-		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
 		Extensions:  map[string]any{"x-permiso": permisoAdministrar},
 	}, func(ctx context.Context, entrada *EntradaActualizarVisibilidadCatalogo) (*SalidaDetalleItemCatalogo, error) {
-		item, err := catalogo.CambiarVisibilidad(ctx, entrada.ID, *entrada.Body.Visible)
+		item, err := catalogo.CambiarVisibilidad(ctx, entrada.ID, *entrada.Body.Visible, entrada.Body.Version)
 		if err != nil {
 			return nil, errorHTTP(ctx, err, "Error al actualizar visibilidad del producto")
 		}
@@ -208,6 +209,8 @@ func errorHTTP(ctx context.Context, err error, mensaje string) error {
 		return huma.Error404NotFound("Producto no encontrado en el catálogo")
 	case errors.Is(err, service.ErrProductoYaEnCatalogo):
 		return huma.Error409Conflict("El producto ya está agregado en el catálogo")
+	case errors.Is(err, service.ErrVersionDesactualizada):
+		return huma.Error409Conflict("La publicación cambió desde que se leyó; vuelve a cargarla")
 	case errors.Is(err, service.ErrNoAutenticado):
 		return huma.Error401Unauthorized("Sesión ausente o inválida")
 	case errors.Is(err, service.ErrSinPermiso):

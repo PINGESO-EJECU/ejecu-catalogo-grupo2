@@ -46,7 +46,7 @@ export interface VistaAdministracionCatalogoProps {
   aviso?: string
   publicar: (productoId: string, visible: boolean) => Promise<unknown>
   mostrar: (productoId: string) => Promise<unknown>
-  ocultar: (productoId: string) => Promise<unknown>
+  ocultar: (productoId: string, version: number) => Promise<unknown>
   quitar: (productoId: string) => Promise<unknown>
 }
 
@@ -173,7 +173,7 @@ export function VistaAdministracionCatalogo(props: VistaAdministracionCatalogoPr
                 <button
                   type="button"
                   disabled={ocupado}
-                  onClick={() => props.ocultar(item.id).catch(ignorarError)}
+                  onClick={() => props.ocultar(item.id, item.version).catch(ignorarError)}
                 >
                   Ocultar
                 </button>

@@ -51,7 +51,7 @@ export interface paths {
         head?: never;
         /**
          * Cambiar visibilidad de un producto en catálogo
-         * @description Actualiza si un producto ya publicado en el catálogo está visible para la venta.
+         * @description Actualiza si un producto ya publicado en el catálogo está visible para la venta. Con `version`, el cambio solo se aplica si nadie modificó la publicación desde que se leyó; si no, responde 409.
          */
         patch: operations["actualizar-visibilidad-catalogo"];
         trace?: never;
@@ -117,6 +117,12 @@ export interface components {
              * @example https://example.com/api/schemas/EntradaActualizarVisibilidadCatalogoBody.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int32
+             * @description Versión leída de la publicación (campo version del ítem). Si no coincide con la guardada, responde 409 y no cambia nada
+             * @example 1
+             */
+            version?: number;
             /**
              * @description Indica si el producto queda visible en el catálogo
              * @example false
@@ -268,6 +274,12 @@ export interface components {
              * @example 15
              */
             stock: number;
+            /**
+             * Format: int32
+             * @description Versión de la publicación en el catálogo. Se envía en PATCH para rechazar cambios hechos sobre datos viejos
+             * @example 1
+             */
+            version: number;
         };
     };
     responses: never;
@@ -670,6 +682,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

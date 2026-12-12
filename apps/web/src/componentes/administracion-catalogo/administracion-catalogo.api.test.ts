@@ -32,6 +32,18 @@ describe('administración del catálogo', () => {
     expect(await ids()).toContain(teclado)
   })
 
+  it('rechaza el cambio hecho sobre una versión vieja', async () => {
+    const [item] = await consultarPublicados(conexion)
+    expect(item.version).toBe(1)
+    await cambiarVisibilidad(conexion, item.id, false, item.version)
+    await expect(
+      cambiarVisibilidad(conexion, item.id, true, item.version),
+    ).rejects.toThrow('Otra persona cambió este producto')
+    await cambiarVisibilidad(conexion, item.id, true, item.version + 1)
+    const actual = (await consultarPublicados(conexion)).find((p) => p.id === item.id)
+    expect(actual?.version).toBe(3)
+  })
+
   it('avisa si el producto ya está publicado', async () => {
     await expect(publicarProducto(conexion, teclado, true)).rejects.toThrow(
       'El producto ya está en el catálogo',

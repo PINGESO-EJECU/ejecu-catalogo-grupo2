@@ -358,7 +358,36 @@ func TestCatalogo(t *testing.T) {
 	rep.agregar("PostgreSQL no disponible: /readyz %d", r.estado)
 	api.detener(t)
 
+	revisarSeed(t, nuevaBase(t, servidor), &rep)
+
 	compararGolden(t, rep)
+}
+
+// revisarSeed aplica dos veces el seed del perfil dev (db/seed/dev.sql) sobre una
+// base migrada: debe dejar las tres publicaciones de demo sin duplicarlas.
+func revisarSeed(t *testing.T, db string, rep *reporte) {
+	t.Helper()
+	migrar(t, db, &reporte{})
+	seed, err := os.ReadFile("../db/seed/dev.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conexion, err := sql.Open("pgx", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conexion.Close()
+	for range 2 {
+		if _, err := conexion.Exec(string(seed)); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	var total, visibles int
+	if err := conexion.QueryRow("SELECT count(*), count(*) FILTER (WHERE visible) FROM items_catalogo").Scan(&total, &visibles); err != nil {
+		t.Fatal(err)
+	}
+	esperar(t, total == 3 && visibles == 3, "seed: %d publicaciones, %d visibles", total, visibles)
+	rep.agregar("Seed de desarrollo aplicado dos veces: %d publicaciones visibles, sin duplicados", total)
 }
 
 // migrar aplica las migraciones goose, las revierte todas y las vuelve a
@@ -638,6 +667,8 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	esperar(t, r.estado == http.StatusOK, "PATCH mostrar mouse: %d %s", r.estado, r.cuerpo)
 	rep.agregar("PATCH /api/catalogo/{id} mostrar: %d", r.estado)
 
+	revisarVersion(t, rep)
+
 	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idInexistente, map[string]any{"visible": false})
 	esperar(t, r.estado == http.StatusNotFound && r.esProblema(), "PATCH inexistente: %d %s", r.estado, r.cuerpo)
 	rep.agregar("PATCH /api/catalogo/{id} inexistente: %d problem+json", r.estado)
@@ -676,6 +707,48 @@ func revisarReenvioProductos(t *testing.T, productos *productosFalso, rep *repor
 		esperar(t, c == credenciales{"Bearer " + tokens["operacion"], "e2e-productos"}, "Productos recibió %+v", c)
 	}
 	rep.agregar("Reenvío a Productos: Bearer y X-Request-Id propagados")
+}
+
+// revisarVersion cubre el modo de falla 19: dos administradores cambian la misma
+// publicación a la vez con la versión que leyeron, y solo uno de los cambios se aplica.
+func revisarVersion(t *testing.T, rep *reporte) {
+	t.Helper()
+	var leido service.ItemCatalogo
+	r := pedir(t, "/api/catalogo/"+idMouse, nil)
+	decodificar(t, r, &leido)
+	esperar(t, r.estado == http.StatusOK && leido.Version > 0, "detalle del mouse: %d %+v", r.estado, leido)
+
+	estados := make(chan int, publicacionesConcurrentes)
+	var grupo sync.WaitGroup
+	for range publicacionesConcurrentes {
+		grupo.Go(func() {
+			r, err := pedirComoAdmin(http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": true, "version": leido.Version})
+			if err != nil || (r.estado == http.StatusConflict && !r.esProblema()) {
+				estados <- 0
+				return
+			}
+			estados <- r.estado
+		})
+	}
+	grupo.Wait()
+	close(estados)
+	conteo := map[int]int{}
+	for e := range estados {
+		conteo[e]++
+	}
+	esperar(t, conteo[http.StatusOK] == 1 && conteo[http.StatusConflict] == publicacionesConcurrentes-1,
+		"PATCH simultáneos con la misma versión: %v", conteo)
+	rep.agregar("%d PATCH simultáneos con la misma versión: 1 con 200, %d con 409 problem+json",
+		publicacionesConcurrentes, conteo[http.StatusConflict])
+
+	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": false, "version": leido.Version})
+	esperar(t, r.estado == http.StatusConflict && r.esProblema(), "PATCH con versión vieja: %d %s", r.estado, r.cuerpo)
+	rep.agregar("PATCH /api/catalogo/{id} con versión vieja: %d problem+json", r.estado)
+
+	var actual service.ItemCatalogo
+	decodificar(t, pedir(t, "/api/catalogo/"+idMouse, nil), &actual)
+	esperar(t, actual.Version == leido.Version+1, "versión después del cambio: %d, antes %d", actual.Version, leido.Version)
+	rep.agregar("Versión después de un cambio aceptado: +1")
 }
 
 var detalleInterno = regexp.MustCompile(`(?i)goroutine|\.go:\d|select |insert |pgx|sqlstate`)
@@ -932,17 +1005,26 @@ func enviarComo(autorizacion string, cuerpo map[string]any) (respuesta, error) {
 // enviarMetodo envía una request HTTP con método y cuerpo JSON opcional usando el token admin.
 func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) respuesta {
 	t.Helper()
+	r, err := pedirComoAdmin(metodo, ruta, cuerpo)
+	if err != nil {
+		t.Fatalf("%s %s: %v", metodo, ruta, err)
+	}
+	return r
+}
+
+// pedirComoAdmin es enviarMetodo sin *testing.T, para usarlo desde goroutines.
+func pedirComoAdmin(metodo, ruta string, cuerpo map[string]any) (respuesta, error) {
 	var body io.Reader
 	if cuerpo != nil {
 		datos, err := json.Marshal(cuerpo)
 		if err != nil {
-			t.Fatalf("marshal %s %s: %v", metodo, ruta, err)
+			return respuesta{}, err
 		}
 		body = bytes.NewReader(datos)
 	}
 	req, err := http.NewRequest(metodo, apiURL+ruta, body)
 	if err != nil {
-		t.Fatalf("request %s %s: %v", metodo, ruta, err)
+		return respuesta{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tokens["admin"])
 	if cuerpo != nil {
@@ -951,14 +1033,14 @@ func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) resp
 	cliente := http.Client{Timeout: 15 * time.Second}
 	res, err := cliente.Do(req)
 	if err != nil {
-		t.Fatalf("%s %s: %v", metodo, ruta, err)
+		return respuesta{}, err
 	}
 	defer res.Body.Close()
 	leido, err := io.ReadAll(res.Body)
 	if err != nil {
-		t.Fatalf("leer %s %s: %v", metodo, ruta, err)
+		return respuesta{}, err
 	}
-	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}
+	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}, nil
 }
 
 func decodificar(t *testing.T, r respuesta, destino any) {

@@ -9,7 +9,7 @@ import {
 
 export type Operacion =
   | { tipo: 'publicar'; productoId: string; visible: boolean }
-  | { tipo: 'visibilidad'; productoId: string; visible: boolean }
+  | { tipo: 'visibilidad'; productoId: string; visible: boolean; version?: number }
   | { tipo: 'quitar'; productoId: string }
 
 const avisos: Record<Operacion['tipo'], string> = {
@@ -24,7 +24,7 @@ export function ejecutar(conexion: Conexion, op: Operacion): Promise<unknown> {
     case 'publicar':
       return publicarProducto(conexion, op.productoId, op.visible)
     case 'visibilidad':
-      return cambiarVisibilidad(conexion, op.productoId, op.visible)
+      return cambiarVisibilidad(conexion, op.productoId, op.visible, op.version)
     case 'quitar':
       return quitarProducto(conexion, op.productoId)
   }
@@ -43,6 +43,10 @@ export function useAdministracionCatalogo(conexion: Conexion, alCambiar?: () => 
       await queryClient.invalidateQueries({ queryKey: ['catalogo', conexion.baseUrl] })
       alCambiar?.()
     },
+    // Ante un 409 (versión vieja u otro conflicto) se recarga la lista para tomar
+    // las versiones actuales.
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: ['catalogo', conexion.baseUrl] }),
   })
   return {
     publicados: publicados.data ?? [],
@@ -55,8 +59,8 @@ export function useAdministracionCatalogo(conexion: Conexion, alCambiar?: () => 
       operacion.mutateAsync({ tipo: 'publicar', productoId, visible }),
     mostrar: (productoId: string) =>
       operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: true }),
-    ocultar: (productoId: string) =>
-      operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: false }),
+    ocultar: (productoId: string, version: number) =>
+      operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: false, version }),
     quitar: (productoId: string) => operacion.mutateAsync({ tipo: 'quitar', productoId }),
   }
 }

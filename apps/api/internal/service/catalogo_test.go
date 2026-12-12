@@ -62,9 +62,10 @@ func (s *stockFijo) StockDe(_ context.Context, id string) (service.Existencia, e
 
 // publicacionesFalsas simula la tabla items_catalogo en memoria.
 type publicacionesFalsas struct {
-	mu       sync.Mutex
-	visibles map[string]bool
-	err      error
+	mu        sync.Mutex
+	visibles  map[string]bool
+	versiones map[string]int32
+	err       error
 }
 
 // publicados devuelve publicaciones con los ids dados publicados y visibles.
@@ -97,51 +98,72 @@ func sinPublicar() *publicacionesFalsas {
 	return &publicacionesFalsas{visibles: map[string]bool{}}
 }
 
-func (p *publicacionesFalsas) Publicar(_ context.Context, id string, visible bool) error {
+func (p *publicacionesFalsas) Publicar(_ context.Context, id string, visible bool) (service.Publicacion, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.err != nil {
-		return p.err
+		return service.Publicacion{}, p.err
 	}
 	if _, ok := p.visibles[id]; ok {
-		return service.ErrProductoYaEnCatalogo
+		return service.Publicacion{}, service.ErrProductoYaEnCatalogo
 	}
 	p.visibles[id] = visible
-	return nil
+	p.fijarVersion(id, 1)
+	return service.Publicacion{ProductoID: id, Visible: visible, Version: 1}, nil
 }
 
-func (p *publicacionesFalsas) Visibles(context.Context) ([]string, error) {
+func (p *publicacionesFalsas) Visibles(context.Context) ([]service.Publicacion, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.err != nil {
 		return nil, p.err
 	}
-	var ids []string
+	var pubs []service.Publicacion
 	for id, visible := range p.visibles {
 		if visible {
-			ids = append(ids, id)
+			pubs = append(pubs, service.Publicacion{ProductoID: id, Visible: true, Version: p.versionDe(id)})
 		}
 	}
-	return ids, nil
+	return pubs, nil
 }
 
-func (p *publicacionesFalsas) EstaVisible(_ context.Context, id string) (bool, error) {
+func (p *publicacionesFalsas) EstaVisible(_ context.Context, id string) (service.Publicacion, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.visibles[id], p.err
+	visible := p.visibles[id]
+	return service.Publicacion{ProductoID: id, Visible: visible, Version: p.versionDe(id)}, visible, p.err
 }
 
-func (p *publicacionesFalsas) CambiarVisibilidad(_ context.Context, id string, visible bool) error {
+func (p *publicacionesFalsas) CambiarVisibilidad(_ context.Context, id string, visible bool, version *int32) (service.Publicacion, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.err != nil {
-		return p.err
+		return service.Publicacion{}, p.err
 	}
 	if _, ok := p.visibles[id]; !ok {
-		return service.ErrProductoNoEncontrado
+		return service.Publicacion{}, service.ErrProductoNoEncontrado
+	}
+	if version != nil && *version != p.versionDe(id) {
+		return service.Publicacion{}, service.ErrVersionDesactualizada
 	}
 	p.visibles[id] = visible
-	return nil
+	p.fijarVersion(id, p.versionDe(id)+1)
+	return service.Publicacion{ProductoID: id, Visible: visible, Version: p.versionDe(id)}, nil
+}
+
+// versionDe devuelve la versión de la publicación; las que no se cambiaron están en 1.
+func (p *publicacionesFalsas) versionDe(id string) int32 {
+	if v, ok := p.versiones[id]; ok {
+		return v
+	}
+	return 1
+}
+
+func (p *publicacionesFalsas) fijarVersion(id string, version int32) {
+	if p.versiones == nil {
+		p.versiones = map[string]int32{}
+	}
+	p.versiones[id] = version
 }
 
 func (p *publicacionesFalsas) Eliminar(_ context.Context, id string) error {
@@ -520,7 +542,7 @@ func TestCambiarVisibilidadYEliminar(t *testing.T) {
 	auditoria := &auditoriaFalsa{}
 	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicaciones, auditoria)
 
-	item, err := catalogo.CambiarVisibilidad(ctx, idTeclado, false)
+	item, err := catalogo.CambiarVisibilidad(ctx, idTeclado, false, nil)
 	if err != nil || item.ID != idTeclado || item.Disponible {
 		t.Fatalf("cambiar visibilidad a false: %+v, err=%v", item, err)
 	}
@@ -534,15 +556,38 @@ func TestCambiarVisibilidadYEliminar(t *testing.T) {
 	if err := catalogo.EliminarProducto(ctx, idMouse); !errors.Is(err, service.ErrProductoNoEncontrado) {
 		t.Fatalf("eliminar dos veces debe devolver ErrProductoNoEncontrado, obtenido %v", err)
 	}
-	if _, err := catalogo.CambiarVisibilidad(ctx, idNoExiste, true); !errors.Is(err, service.ErrProductoNoEncontrado) {
+	if _, err := catalogo.CambiarVisibilidad(ctx, idNoExiste, true, nil); !errors.Is(err, service.ErrProductoNoEncontrado) {
 		t.Fatalf("cambiar visibilidad de inexistente debe devolver ErrProductoNoEncontrado, obtenido %v", err)
 	}
 
 	esperados := []string{
-		"anonimo | catalogo.visibilidad producto_id=" + idTeclado + " visible=false",
+		"anonimo | catalogo.visibilidad producto_id=" + idTeclado + " visible=false version=2",
 		"anonimo | catalogo.eliminar producto_id=" + idMouse,
 	}
 	if fmt.Sprint(auditoria.registros) != fmt.Sprint(esperados) {
 		t.Fatalf("auditoría registrada:\n%v\nse esperaba:\n%v", auditoria.registros, esperados)
+	}
+}
+
+// Modo de falla 19: un cambio hecho con una versión vieja se rechaza y no se audita.
+func TestCambiarVisibilidadConVersion(t *testing.T) {
+	ctx := context.Background()
+	auditoria := &auditoriaFalsa{}
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicados(idTeclado), auditoria)
+
+	leido, err := catalogo.Obtener(ctx, idTeclado)
+	if err != nil || leido.Version != 1 {
+		t.Fatalf("detalle: %+v, err=%v", leido, err)
+	}
+	v := leido.Version
+	item, err := catalogo.CambiarVisibilidad(ctx, idTeclado, false, &v)
+	if err != nil || item.Version != 2 || item.Disponible {
+		t.Fatalf("el cambio con la versión leída debe aplicarse: %+v, err=%v", item, err)
+	}
+	if _, err := catalogo.CambiarVisibilidad(ctx, idTeclado, true, &v); !errors.Is(err, service.ErrVersionDesactualizada) {
+		t.Fatalf("una versión vieja debe rechazarse: %v", err)
+	}
+	if len(auditoria.registros) != 1 {
+		t.Fatalf("el rechazo no se audita: %v", auditoria.registros)
 	}
 }
