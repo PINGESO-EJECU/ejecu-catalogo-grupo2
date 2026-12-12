@@ -245,6 +245,14 @@ envía solo se aplica si nadie cambió la publicación desde que se leyó; si no
 
 ## GitHub y SonarQube Cloud
 
+Evidencia de CI, calidad y seguridad:
+
+- [Pipeline `ci`](https://github.com/PINGESO-EJECU/ejecu-catalogo-grupo2/actions/workflows/ci.yml): jobs `calidad`, `seguridad` e `imagen` en cada PR y push a `main`.
+- [Proyecto en SonarQube Cloud](https://sonarcloud.io/project/overview?id=valecit-a_catalogo-grupo-2): Quality Gate sobre código nuevo.
+- [Hallazgos de Trivy (Code scanning)](https://github.com/PINGESO-EJECU/ejecu-catalogo-grupo2/security/code-scanning): SARIF de `trivy fs` y de las imágenes `api`, `web` y `migrate`.
+- [Releases](https://github.com/PINGESO-EJECU/ejecu-catalogo-grupo2/releases) y [paquetes](https://github.com/orgs/PINGESO-EJECU/packages?repo_name=ejecu-catalogo-grupo2): imágenes firmadas, paquete de microcomponentes, contrato y SBOM.
+- [Actualizaciones de dependencias](docs/actualizaciones-dependencias.md) y [diferencias con el DAS](docs/diferencias-das.md).
+
 El análisis corre en SonarQube Cloud (https://sonarcloud.io), organización `valecit-a`, proyecto `valecit-a_catalogo-grupo-2`. Ya no hace falta levantar SonarQube local ni el túnel: `compose.sonarqube.yaml` y `scripts/preparar-sonarqube.ps1` quedan solo como alternativa local.
 
 El proyecto se creó a mano en una organización personal de SonarQube Cloud, como los demás grupos de `PINGESO-EJECU`: importar la organización del curso requiere ser administrador de ella en GitHub. Por eso el análisis es solo desde la CI (no hay Automatic Analysis).
