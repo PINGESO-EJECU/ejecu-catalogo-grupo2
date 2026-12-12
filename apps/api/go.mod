@@ -2,7 +2,7 @@ module github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.1

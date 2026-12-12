@@ -4,7 +4,7 @@ Microservicio Catálogo del grupo 2, construido con las reglas del [DAS](docs/DA
 
 ## Requisitos
 
-Go 1.26.11, Node 22.22.0, pnpm 10.13.1, Docker Desktop iniciado y Gitleaks 8.30.1. Las versiones se fijan exactamente; los parches de seguridad respecto al DAS original se registran en [actualizaciones de dependencias](docs/actualizaciones-dependencias.md).
+Go 1.26.12, Node 22.22.0, pnpm 10.13.1, Docker Desktop iniciado y Gitleaks 8.30.1. Las versiones se fijan exactamente; los parches de seguridad respecto al DAS original se registran en [actualizaciones de dependencias](docs/actualizaciones-dependencias.md).
 
 ## Preparación
 
