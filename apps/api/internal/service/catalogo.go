@@ -60,10 +60,11 @@ type ProductoBase struct {
 	Nombre       string
 	Descripcion  string
 	CategoriaIDs []string
-	// Categoria es el nombre de la categoría. Productos no lo entrega: hoy solo lo
-	// llena ProductosSimulados y en el contrato del catálogo está obsoleto.
+	// Categoria es el nombre de la primera categoría. Productos no lo entrega en el
+	// producto: el cliente lo busca en GET /api/categorias. En el contrato del
+	// catálogo está obsoleto.
 	Categoria string
-	// Precio es el costo_unitario de Productos, que es el precio de venta con IVA.
+	// Precio es el precio_venta de Productos, en CLP con IVA incluido.
 	Precio       int64
 	PermiteVenta bool
 }
@@ -91,8 +92,8 @@ type Existencia struct {
 	ActualizadoEn time.Time
 }
 
-// FuenteProductos entrega los productos y categorías. Hoy la implementa
-// ProductosSimulados; en el Hito 2, el cliente del Servicio de Productos.
+// FuenteProductos entrega los productos y categorías. La implementa el cliente
+// del Servicio de Productos (internal/clientes/productos).
 type FuenteProductos interface {
 	ListarProductos(ctx context.Context, filtro FiltroProductos) ([]ProductoBase, error)
 	ObtenerProducto(ctx context.Context, id string) (ProductoBase, error)

@@ -1,0 +1,7 @@
+# Cliente Go del Servicio de Productos (grupo 3), generado desde
+# contracts/externos/productos.yaml. Regenerar con `make clientes` en apps/api.
+package: productos
+output: internal/clientes/productos/productos.gen.go
+generate:
+  models: true
+  client: true

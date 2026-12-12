@@ -53,6 +53,17 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     read_only: true
+  # Productos falso con los mismos productos (scripts/productos-demo.mjs). Para el
+  # Productos real del grupo 3, usar docker-compose.integracion.yaml.
+  productos-mock:
+    image: node:22.22.0-alpine3.23@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    profiles: [dev]
+    volumes: ['./scripts/productos-demo.mjs:/app/productos-demo.mjs:ro']
+    command: [node, /app/productos-demo.mjs]
+    ports: ['127.0.0.1:4020:4020']
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
   identidad-dev:
     image: golang:1.26.11-alpine3.23@sha256:db99415e2625ce0ee03eed09edf7f32ae8c58dc399f28cc602a87fe7238119e4
     profiles: [dev]

@@ -1,15 +1,20 @@
-package service
+// Package productosprueba es un Servicio de Productos en memoria para las pruebas
+// unitarias. No se usa en el binario: la API habla con el Servicio de Productos
+// real (internal/clientes/productos).
+package productosprueba
 
 import (
 	"context"
 	"slices"
+
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 )
 
-// ProductosSimulados reemplaza al Servicio de Productos (grupo 3) mientras no
-// esté su cliente. Sigue la forma de su contrato y los UUID son fijos para las pruebas.
-type ProductosSimulados struct{}
+// Fuente implementa service.FuenteProductos con tres productos fijos. Sigue la
+// forma del contrato de Productos y los UUID son fijos para las pruebas.
+type Fuente struct{}
 
-var productosSimulados = []ProductoBase{
+var productosSimulados = []service.ProductoBase{
 	{
 		ID:           "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60",
 		SKU:          "ELEC-001",
@@ -42,14 +47,14 @@ var productosSimulados = []ProductoBase{
 	},
 }
 
-var categoriasSimuladas = []Categoria{
+var categoriasSimuladas = []service.Categoria{
 	{ID: "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e", Nombre: "Periféricos"},
 	{ID: "1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b", Nombre: "Accesorios"},
 }
 
 // ListarProductos aplica los filtros como lo hace GET /api/productos.
-func (ProductosSimulados) ListarProductos(_ context.Context, filtro FiltroProductos) ([]ProductoBase, error) {
-	productos := make([]ProductoBase, 0, len(productosSimulados))
+func (Fuente) ListarProductos(_ context.Context, filtro service.FiltroProductos) ([]service.ProductoBase, error) {
+	productos := make([]service.ProductoBase, 0, len(productosSimulados))
 	for _, p := range productosSimulados {
 		if filtro.SoloVendibles && !p.PermiteVenta {
 			continue
@@ -62,15 +67,15 @@ func (ProductosSimulados) ListarProductos(_ context.Context, filtro FiltroProduc
 	return productos, nil
 }
 
-func (ProductosSimulados) ObtenerProducto(_ context.Context, id string) (ProductoBase, error) {
+func (Fuente) ObtenerProducto(_ context.Context, id string) (service.ProductoBase, error) {
 	for _, p := range productosSimulados {
 		if p.ID == id {
 			return p, nil
 		}
 	}
-	return ProductoBase{}, ErrProductoNoEncontrado
+	return service.ProductoBase{}, service.ErrProductoNoEncontrado
 }
 
-func (ProductosSimulados) ListarCategorias(context.Context) ([]Categoria, error) {
+func (Fuente) ListarCategorias(context.Context) ([]service.Categoria, error) {
 	return categoriasSimuladas, nil
 }

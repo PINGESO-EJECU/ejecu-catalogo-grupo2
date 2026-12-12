@@ -5,6 +5,7 @@ import (
 	"fmt"
 	api "github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/api"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/autenticacion"
+	clientesproductos "github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/clientes/productos"
 	clientestock "github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/clientes/stock"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/store"
@@ -30,7 +31,7 @@ func main() {
 		fmt.Print(string(documento))
 		return
 	}
-	for _, nombre := range []string{"API_PORT", "API_ENV", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "STOCK_URL", "TZ"} {
+	for _, nombre := range []string{"API_PORT", "API_ENV", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "PRODUCTOS_URL", "STOCK_URL", "TZ"} {
 		if os.Getenv(nombre) == "" {
 			slog.Error("Falta configuración", "variable", nombre)
 			os.Exit(1)
@@ -53,7 +54,12 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	// Timeout explícito de 5 s hacia Stock (sección 2 del DAS).
+	// Timeout explícito de 5 s hacia Productos y Stock (sección 2 del DAS).
+	fuenteProductos, err := clientesproductos.NuevaFuente(os.Getenv("PRODUCTOS_URL"), 5*time.Second)
+	if err != nil {
+		slog.Error("PRODUCTOS_URL inválida")
+		os.Exit(1)
+	}
 	fuenteStock, err := clientestock.NuevaFuente(os.Getenv("STOCK_URL"), 5*time.Second)
 	if err != nil {
 		slog.Error("STOCK_URL inválida")
@@ -66,10 +72,10 @@ func main() {
 		slog.Error("AUTH_JWKS_URL inválida")
 		os.Exit(1)
 	}
-	// Productos sigue simulado hasta tener su cliente. La base del catálogo solo
-	// guarda qué productos se publican; los datos del producto son de Productos.
+	// La base del catálogo solo guarda qué productos se publican; los datos del
+	// producto son del Servicio de Productos y el stock, del Servicio de Stock.
 	db := store.Postgres{Pool: pool}
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, fuenteStock, db, db)
+	catalogo := service.NuevoCatalogo(fuenteProductos, fuenteStock, db, db)
 	mux := http.NewServeMux()
 	api.Registrar(mux, entorno, db, catalogo, validador)
 	servidor := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
