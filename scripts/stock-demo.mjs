@@ -1,6 +1,6 @@
 // Stock falso para desarrollo y demos (perfil dev de docker-compose.yaml).
 // Responde como el Servicio de Stock (contracts/externos/stock.yaml), pero con el
-// stock de los productos simulados de apps/api/internal/service/productos_simulados.go.
+// stock de los productos de scripts/productos-demo.mjs.
 // Prism no sirve para esto: responde el listado con un producto_id de ejemplo y el
 // catálogo sale vacío. No valida credenciales.
 import { createServer } from 'node:http'

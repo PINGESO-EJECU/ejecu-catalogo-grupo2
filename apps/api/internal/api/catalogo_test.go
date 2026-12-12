@@ -13,6 +13,7 @@ import (
 
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/api"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service/productosprueba"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/sesion"
 	"github.com/danielgtaylor/huma/v2/humatest"
 )
@@ -126,7 +127,7 @@ func nuevaAPI(t *testing.T, stock service.FuenteStock) humatest.TestAPI {
 func nuevaAPICon(t *testing.T, stock service.FuenteStock, pub service.Publicaciones) humatest.TestAPI {
 	t.Helper()
 	_, humaAPI := humatest.New(t)
-	api.RegistrarCatalogo(humaAPI, service.NuevoCatalogo(service.ProductosSimulados{}, stock, pub, sinAuditoria{}))
+	api.RegistrarCatalogo(humaAPI, service.NuevoCatalogo(productosprueba.Fuente{}, stock, pub, sinAuditoria{}))
 	return humaAPI
 }
 
@@ -238,7 +239,7 @@ func TestRegistrarReenviaCredencialesYRequestID(t *testing.T) {
 	servicio := debe(t).firmar(emisor.TokenDePerfil("admin", audienciaPrueba))
 	stock := &stockFijo{}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, stock, todoPublicado(), sinAuditoria{}), validador)
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(productosprueba.Fuente{}, stock, todoPublicado(), sinAuditoria{}), validador)
 
 	t.Run("desde la cookie, generando el X-Request-Id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/catalogo/"+idTeclado, nil)

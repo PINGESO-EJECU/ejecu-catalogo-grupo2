@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service/productosprueba"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/sesion"
 )
 
@@ -163,7 +164,7 @@ func stockCompleto() *stockFijo {
 func TestConsultarDevuelveSoloVendibles(t *testing.T) {
 	stock := stockCompleto()
 	stock.stock[idMouse] = 0
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stock, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stock, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	r, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{})
 	if err != nil {
@@ -185,7 +186,7 @@ func TestConsultarDevuelveSoloVendibles(t *testing.T) {
 func TestConsultarOmiteProductosQueStockNoConoce(t *testing.T) {
 	stock := stockCompleto()
 	delete(stock.stock, idHub)
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stock, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stock, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	r, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{})
 	if err != nil {
@@ -197,7 +198,7 @@ func TestConsultarOmiteProductosQueStockNoConoce(t *testing.T) {
 }
 
 func TestConsultarFiltraPorCategoriaID(t *testing.T) {
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	r, err := catalogo.Consultar(context.Background(), service.Filtro{CategoriaID: idAccesorios}, service.Pagina{})
 	if err != nil || r.Total != 1 || r.Items[0].ID != idHub {
@@ -210,7 +211,7 @@ func TestConsultarFiltraPorCategoriaID(t *testing.T) {
 }
 
 func TestConsultarFiltraPorNombreDeCategoriaYDevuelveListaVacia(t *testing.T) {
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	r, err := catalogo.Consultar(context.Background(), service.Filtro{Categoria: "Periféricos"}, service.Pagina{})
 	if err != nil || r.Total != 2 {
@@ -226,7 +227,7 @@ func TestConsultarFiltraPorNombreDeCategoriaYDevuelveListaVacia(t *testing.T) {
 }
 
 func TestConsultarPagina(t *testing.T) {
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 	casos := []struct {
 		pagina service.Pagina
 		largo  int
@@ -248,7 +249,7 @@ func TestConsultarPagina(t *testing.T) {
 
 func TestConsultarPropagaStockNoDisponible(t *testing.T) {
 	falla := fmt.Errorf("%w: timeout", service.ErrDependenciaNoDisponible)
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{err: falla}, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{err: falla}, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	_, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{})
 	if !errors.Is(err, service.ErrDependenciaNoDisponible) {
@@ -257,7 +258,7 @@ func TestConsultarPropagaStockNoDisponible(t *testing.T) {
 }
 
 func TestConsultarPropagaSinPermiso(t *testing.T) {
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{err: service.ErrSinPermiso}, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{err: service.ErrSinPermiso}, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	_, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{})
 	if !errors.Is(err, service.ErrSinPermiso) {
@@ -265,7 +266,7 @@ func TestConsultarPropagaSinPermiso(t *testing.T) {
 	}
 }
 
-type muchosProductos struct{ service.ProductosSimulados }
+type muchosProductos struct{ productosprueba.Fuente }
 
 func idsMuchos() []string {
 	ids := make([]string, 40)
@@ -286,7 +287,7 @@ func (muchosProductos) ListarProductos(context.Context, service.FiltroProductos)
 // productosSinFiltrar ignora los filtros, como un Servicio de Productos que no
 // los respetara, y guarda el último filtro recibido.
 type productosSinFiltrar struct {
-	service.ProductosSimulados
+	productosprueba.Fuente
 	filtro service.FiltroProductos
 }
 
@@ -333,7 +334,7 @@ func TestConsultarPideElStockEnUnaSolaConsulta(t *testing.T) {
 
 func TestConsultarSinCandidatosNoLlamaAStock(t *testing.T) {
 	stock := stockCompleto()
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stock, sinPublicar(), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stock, sinPublicar(), &auditoriaFalsa{})
 
 	if r, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{}); err != nil || r.Total != 0 {
 		t.Fatalf("total=%d err=%v", r.Total, err)
@@ -346,7 +347,7 @@ func TestConsultarSinCandidatosNoLlamaAStock(t *testing.T) {
 func TestObtener(t *testing.T) {
 	stock := stockCompleto()
 	stock.stock[idMouse] = 0
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stock, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stock, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 	ctx := context.Background()
 
 	item, err := catalogo.Obtener(ctx, idTeclado)
@@ -365,7 +366,7 @@ func TestObtener(t *testing.T) {
 
 func TestObtenerPropagaStockNoDisponible(t *testing.T) {
 	falla := fmt.Errorf("%w: conexión rechazada", service.ErrDependenciaNoDisponible)
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{err: falla}, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{err: falla}, publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	if _, err := catalogo.Obtener(context.Background(), idTeclado); !errors.Is(err, service.ErrDependenciaNoDisponible) {
 		t.Fatalf("se esperaba ErrDependenciaNoDisponible, obtenido %v", err)
@@ -373,7 +374,7 @@ func TestObtenerPropagaStockNoDisponible(t *testing.T) {
 }
 
 func TestCategorias(t *testing.T) {
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
 
 	categorias, err := catalogo.Categorias(context.Background())
 	if err != nil || len(categorias) != 2 {
@@ -381,7 +382,7 @@ func TestCategorias(t *testing.T) {
 	}
 }
 
-type productoNoVendible struct{ service.ProductosSimulados }
+type productoNoVendible struct{ productosprueba.Fuente }
 
 func (productoNoVendible) ObtenerProducto(_ context.Context, id string) (service.ProductoBase, error) {
 	return service.ProductoBase{ID: id, PermiteVenta: false}, nil
@@ -389,7 +390,7 @@ func (productoNoVendible) ObtenerProducto(_ context.Context, id string) (service
 
 func TestAgregarProducto(t *testing.T) {
 	ctx := context.Background()
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), sinPublicar(), &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), sinPublicar(), &auditoriaFalsa{})
 
 	t.Run("agrega un producto válido con los datos de Productos y Stock", func(t *testing.T) {
 		item, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true})
@@ -404,7 +405,7 @@ func TestAgregarProducto(t *testing.T) {
 	t.Run("un producto sin stock se agrega pero queda no disponible", func(t *testing.T) {
 		stock := stockCompleto()
 		stock.stock[idMouse] = 0
-		sinStock := service.NuevoCatalogo(service.ProductosSimulados{}, stock, sinPublicar(), &auditoriaFalsa{})
+		sinStock := service.NuevoCatalogo(productosprueba.Fuente{}, stock, sinPublicar(), &auditoriaFalsa{})
 		item, err := sinStock.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idMouse, Visible: true})
 		if err != nil {
 			t.Fatalf("error inesperado: %v", err)
@@ -426,7 +427,7 @@ func TestAgregarProducto(t *testing.T) {
 	})
 
 	t.Run("propaga error si Stock falla", func(t *testing.T) {
-		catError := service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{err: service.ErrDependenciaNoDisponible}, sinPublicar(), &auditoriaFalsa{})
+		catError := service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{err: service.ErrDependenciaNoDisponible}, sinPublicar(), &auditoriaFalsa{})
 		if _, err := catError.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado}); !errors.Is(err, service.ErrDependenciaNoDisponible) {
 			t.Fatalf("se esperaba ErrDependenciaNoDisponible, obtenido %v", err)
 		}
@@ -436,7 +437,7 @@ func TestAgregarProducto(t *testing.T) {
 func TestAgregarProductoGuardaLaPublicacion(t *testing.T) {
 	ctx := context.Background()
 	publicaciones := sinPublicar()
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicaciones, &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicaciones, &auditoriaFalsa{})
 
 	if _, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true}); err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -465,7 +466,7 @@ func TestPublicacionesNoDisponibles(t *testing.T) {
 	falla := errors.New("PostgreSQL no responde")
 	publicaciones := publicados(idTeclado)
 	publicaciones.err = falla
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicaciones, &auditoriaFalsa{})
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicaciones, &auditoriaFalsa{})
 
 	if _, err := catalogo.Consultar(ctx, service.Filtro{}, service.Pagina{}); !errors.Is(err, falla) {
 		t.Fatalf("Consultar: se esperaba el error de la base, obtenido %v", err)
@@ -481,7 +482,7 @@ func TestPublicacionesNoDisponibles(t *testing.T) {
 func TestAgregarProductoAudita(t *testing.T) {
 	ctx := context.Background()
 	auditoria := &auditoriaFalsa{}
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), sinPublicar(), auditoria)
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), sinPublicar(), auditoria)
 
 	if _, err := catalogo.AgregarProducto(ctx, service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true}); err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -505,7 +506,7 @@ func TestAgregarProductoAudita(t *testing.T) {
 
 func TestAgregarProductoNoFallaSiLaAuditoriaFalla(t *testing.T) {
 	auditoria := &auditoriaFalsa{err: errors.New("PostgreSQL no responde")}
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), sinPublicar(), auditoria)
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), sinPublicar(), auditoria)
 
 	item, err := catalogo.AgregarProducto(context.Background(), service.EntradaAgregarProducto{ProductoID: idTeclado, Visible: true})
 	if err != nil || item.ID != idTeclado {
@@ -517,7 +518,7 @@ func TestCambiarVisibilidadYEliminar(t *testing.T) {
 	ctx := context.Background()
 	publicaciones := publicados(idTeclado, idMouse)
 	auditoria := &auditoriaFalsa{}
-	catalogo := service.NuevoCatalogo(service.ProductosSimulados{}, stockCompleto(), publicaciones, auditoria)
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicaciones, auditoria)
 
 	item, err := catalogo.CambiarVisibilidad(ctx, idTeclado, false)
 	if err != nil || item.ID != idTeclado || item.Disponible {

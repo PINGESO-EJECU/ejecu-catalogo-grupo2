@@ -1,0 +1,33 @@
+# Conecta el Catálogo con los servicios reales de los otros grupos:
+# Identidad (grupo 6), Productos (grupo 3) y Stock (grupo 8).
+#
+# Misma máquina: todos los backends se unen a la red `pingeso-integracion`, la misma
+# que usa Identidad en su docker-compose.integracion.yaml. Ver docs/integracion.md.
+#   docker network create pingeso-integracion
+#   docker network connect --alias productos pingeso-integracion ejecu-productos-backend-1
+#   docker network connect --alias stock pingeso-integracion stock-grupo-8-backend-1
+#   docker compose -f docker-compose.yaml -f docker-compose.integracion.yaml up -d --build
+#
+# Otras máquinas: definir en .env las URL HTTPS de los túneles de cada grupo, por ejemplo
+#   INTEGRACION_AUTH_JWKS_URL=https://<tunel-identidad>.trycloudflare.com/.well-known/jwks.json
+# Sin el perfil `dev`, no se levantan los servicios falsos (stock-mock, productos-mock,
+# identidad-dev).
+services:
+  backend:
+    environment:
+      AUTH_JWKS_URL: ${INTEGRACION_AUTH_JWKS_URL:-http://identidad:8080/.well-known/jwks.json}
+      # Emisor fijo de Identidad (grupo 6, docs/contrato-jwt-jwks.md).
+      AUTH_ISSUER: base-tecnica-grupo6
+      # Identidad debe incluir `catalogo` en `aud` (JWT_AUDIENCES=stock,catalogo).
+      AUTH_AUDIENCE: catalogo
+      PRODUCTOS_URL: ${INTEGRACION_PRODUCTOS_URL:-http://productos:8080}
+      STOCK_URL: ${INTEGRACION_STOCK_URL:-http://stock:8080}
+    networks:
+      default: {}
+      integracion:
+        aliases: [catalogo]
+
+networks:
+  integracion:
+    name: pingeso-integracion
+    external: true

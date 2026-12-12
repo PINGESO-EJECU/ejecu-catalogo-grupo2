@@ -42,7 +42,7 @@ const (
 	rutaGolden = "testdata/base.golden.md"
 	apiURL     = "http://localhost:8080"
 
-	// Productos y categorías de service.ProductosSimulados (Servicio de Productos).
+	// Productos y categorías que sirve productosFalso (Servicio de Productos).
 	idAccesorios = "1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b"
 	idTeclado    = "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"
 	idMouse      = "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d"
@@ -156,6 +156,89 @@ func (s *stockFalso) copia() []credenciales {
 	return append([]credenciales(nil), s.recibidas...)
 }
 
+// productosFalso responde como el Servicio de Productos
+// (contracts/externos/productos.yaml): GET /api/productos, GET /api/productos/{id}
+// y GET /api/categorias. Guarda las credenciales que recibe.
+type productosFalso struct {
+	mu        sync.Mutex
+	recibidas []credenciales
+}
+
+var rutaProducto = regexp.MustCompile(`^/api/productos/([0-9a-f-]{36})$`)
+
+const (
+	idPerifericos  = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
+	idDepartamento = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
+)
+
+var catalogoProductos = []map[string]any{
+	producto(idTeclado, "ELEC-000001", "Teclado Mecánico RGB", idPerifericos, 49990),
+	producto(idMouse, "ELEC-000002", "Mouse Inalámbrico Ergonómico", idPerifericos, 29990),
+	producto(idHub, "ACC-000001", "Hub USB-C 7 en 1", idAccesorios, 21990),
+}
+
+var categoriasProductos = []map[string]any{
+	{"id": idPerifericos, "nombre": "Periféricos"},
+	{"id": idAccesorios, "nombre": "Accesorios"},
+}
+
+func producto(id, sku, nombre, categoria string, precio int64) map[string]any {
+	return map[string]any{
+		"id": id, "sku": sku, "departamento_id": idDepartamento, "nombre": nombre, "descripcion": nombre,
+		"categoria_ids": []string{categoria}, "costo_unitario": precio / 2, "precio_venta": precio,
+		"tipo_impuesto": "IVA", "permite_venta": true, "activo": true,
+		"creado_en": "2026-12-01T12:00:00Z", "actualizado_en": "2026-12-01T12:00:00Z",
+	}
+}
+
+func (p *productosFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.recibidas = append(p.recibidas, credenciales{r.Header.Get("Authorization"), r.Header.Get("X-Request-Id")})
+	p.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.URL.Path == "/api/categorias":
+		_ = json.NewEncoder(w).Encode(map[string]any{"categorias": categoriasProductos, "total": len(categoriasProductos)})
+		return
+	case r.URL.Path == "/api/productos":
+		lista := []map[string]any{}
+		for _, prod := range catalogoProductos {
+			if c := r.URL.Query().Get("categoria_id"); c != "" && !slices.Contains(prod["categoria_ids"].([]string), c) {
+				continue
+			}
+			lista = append(lista, prod)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"productos": lista, "total": len(lista)})
+		return
+	}
+	if m := rutaProducto.FindStringSubmatch(r.URL.Path); m != nil {
+		for _, prod := range catalogoProductos {
+			if prod["id"] == m[1] {
+				_ = json.NewEncoder(w).Encode(prod)
+				return
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = io.WriteString(w, `{"title":"Not Found","status":404}`)
+}
+
+func (p *productosFalso) reiniciar() {
+	p.mu.Lock()
+	p.recibidas = nil
+	p.mu.Unlock()
+}
+
+func (p *productosFalso) copia() []credenciales {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]credenciales(nil), p.recibidas...)
+}
+
+// productosURL es la URL del productosFalso (PRODUCTOS_URL de la API).
+var productosURL string
+
 // identidadFalsa hace de servicio de Identidad: sirve el JWKS (AUTH_JWKS_URL) y
 // firma los tokens de cada perfil. tokens["admin"] es el que usan pedir y enviar
 // por defecto.
@@ -202,6 +285,10 @@ func TestCatalogo(t *testing.T) {
 	stock := &stockFalso{}
 	servidorStock := httptest.NewServer(stock)
 	t.Cleanup(servidorStock.Close)
+	productos := &productosFalso{}
+	servidorProductos := httptest.NewServer(productos)
+	t.Cleanup(servidorProductos.Close)
+	productosURL = servidorProductos.URL
 	identidadFalsa(t)
 
 	api := arrancar(t, binario, entorno("test", db, servidorStock.URL))
@@ -219,6 +306,7 @@ func TestCatalogo(t *testing.T) {
 	publicar(t, &rep)
 	revisarTabla(t, ctx, db, &rep)
 	revisarCatalogo(t, stock, &rep)
+	revisarReenvioProductos(t, productos, &rep)
 	api.detener(t)
 
 	api = arrancar(t, binario, entorno("prod", db, servidorStock.URL))
@@ -243,6 +331,18 @@ func TestCatalogo(t *testing.T) {
 	esperar(t, r.estado == http.StatusServiceUnavailable && r.esProblema(), "Stock caído: %d %s", r.estado, r.tipo)
 	esperar(t, time.Since(inicio) < 6*time.Second, "la request quedó colgada")
 	rep.agregar("Stock no disponible: %d problem+json", r.estado)
+	api.detener(t)
+
+	// Modo de falla 12: Productos caído responde 503 rápido, sin colgar la request.
+	sinProductos := entorno("test", db, servidorStock.URL)
+	sinProductos["PRODUCTOS_URL"] = "http://127.0.0.1:1"
+	api = arrancar(t, binario, sinProductos)
+	inicio = time.Now()
+	r = pedir(t, "/api/catalogo", nil)
+	esperar(t, r.estado == http.StatusServiceUnavailable && r.esProblema(), "Productos caído: %d %s", r.estado, r.tipo)
+	esperar(t, time.Since(inicio) < 6*time.Second, "la request quedó colgada")
+	esperar(t, !detalleInterno.Match(r.cuerpo), "el error expone detalles internos: %s", r.cuerpo)
+	rep.agregar("Productos no disponible: %d problem+json", r.estado)
 	api.detener(t)
 
 	// /readyz exige la base migrada, no solo que PostgreSQL conteste.
@@ -563,6 +663,21 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	rep.agregar("DELETE /api/catalogo/{id} no UUID: %d problem+json", r.estado)
 }
 
+// revisarReenvioProductos cubre el modo de falla 17 hacia Productos: el JWT y el
+// X-Request-Id de la request original llegan en cada llamada.
+func revisarReenvioProductos(t *testing.T, productos *productosFalso, rep *reporte) {
+	t.Helper()
+	productos.reiniciar()
+	r := pedir(t, "/api/catalogo/"+idTeclado, map[string]string{"Cookie": "sesion=" + tokens["operacion"], "X-Request-Id": "e2e-productos"})
+	esperar(t, r.estado == http.StatusOK, "detalle con sesión: %d", r.estado)
+	recibidas := productos.copia()
+	esperar(t, len(recibidas) > 0, "Productos no recibió llamadas")
+	for _, c := range recibidas {
+		esperar(t, c == credenciales{"Bearer " + tokens["operacion"], "e2e-productos"}, "Productos recibió %+v", c)
+	}
+	rep.agregar("Reenvío a Productos: Bearer y X-Request-Id propagados")
+}
+
 var detalleInterno = regexp.MustCompile(`(?i)goroutine|\.go:\d|select |insert |pgx|sqlstate`)
 
 // compilarAPI construye cmd/api con -cover. Si E2E_GOCOVERDIR está definida, el
@@ -623,6 +738,7 @@ func entorno(api, db, stockURL string) map[string]string {
 		"AUTH_ISSUER":   emisorJWT,
 		"AUTH_AUDIENCE": audienciaJWT,
 		"FRONTEND_URL":  "http://localhost:5120",
+		"PRODUCTOS_URL": productosURL,
 		"STOCK_URL":     stockURL,
 		"TZ":            "America/Santiago",
 	}
@@ -636,7 +752,7 @@ func entorno(api, db, stockURL string) map[string]string {
 // API, más las indicadas.
 func variables(e map[string]string) []string {
 	propias := map[string]bool{"GOCOVERDIR": true}
-	for _, n := range []string{"API_ENV", "API_PORT", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "STOCK_URL", "TZ"} {
+	for _, n := range []string{"API_ENV", "API_PORT", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "PRODUCTOS_URL", "STOCK_URL", "TZ"} {
 		propias[n] = true
 	}
 	var salida []string

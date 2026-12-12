@@ -22,7 +22,7 @@ Copiar `.env.example` a `.env`, reemplazar usuario, contraseña, base y URLs. Lo
 docker compose --profile dev up -d --build
 ```
 
-El perfil `dev` agrega los servicios simulados que la API necesita en local: `stock-mock` (Stock falso con los productos simulados) e `identidad-dev` (JWKS y tokens de prueba). Sin ese perfil, las consultas responden 503 (Stock no responde) o 401 (no hay JWKS).
+El perfil `dev` agrega servicios falsos para trabajar sin los otros grupos: `productos-mock` (tres productos de demo), `stock-mock` (su stock) e `identidad-dev` (JWKS y tokens de prueba). Para conectar con Identidad, Productos y Stock reales, ver [integración con los otros grupos](docs/integracion.md).
 
 Web: http://localhost:5120. API: http://localhost:5121. Documentación: http://localhost:5121/api/docs. Los puertos 5120/5121 son provisionales: confirmar el número N del servicio con el profesor.
 
@@ -95,25 +95,28 @@ make clientes
 go mod tidy
 ```
 
-`make clientes` crea `internal/clientes/stock/stock.gen.go` con oapi-codegen v2.8.2. No se
-edita a mano: si Stock publica un contrato nuevo, se reemplaza `contracts/externos/stock.yaml`
-y se vuelve a generar. El adaptador `internal/clientes/stock/fuente.go` reenvía el JWT
-como `Authorization: Bearer` y el `X-Request-Id`, con timeout de 5 s.
+`make clientes` crea `internal/clientes/stock/stock.gen.go` y
+`internal/clientes/productos/productos.gen.go` con oapi-codegen v2.8.2. No se editan a mano:
+si un grupo publica un contrato nuevo, se reemplaza su archivo en `contracts/externos/` y se
+vuelve a generar. Los adaptadores `internal/clientes/*/fuente.go` reenvían el JWT como
+`Authorization: Bearer` y el `X-Request-Id`, con timeout de 5 s.
+
+De Productos se usan `GET /api/productos` (con `permite_venta=true` y `categoria_id`),
+`GET /api/productos/{id}` y `GET /api/categorias`. El precio del catálogo es `precio_venta`;
+un producto sin `precio_venta` no se muestra aunque tenga `permite_venta`. El nombre de la
+categoría (campo obsoleto `categoria`) se toma de `GET /api/categorias`.
 
 `GET /api/catalogo` pide el stock con el listado paginado de Stock
 (`GET /api/v1/existencias`, de a 100), no con una llamada por producto. Deja de paginar
 apenas encuentra todos los productos pedidos, y los que Stock no lista quedan con stock 0
 (no aparecen). El detalle y el `POST` siguen usando `GET /api/v1/existencias/{id}`.
 
-`STOCK_URL` es obligatoria. Con `docker compose --profile dev up`, el servicio
-`stock-mock` corre `scripts/stock-demo.mjs` en `http://stock-mock:4010`: responde como el
-contrato de Stock (listado paginado y detalle), con el stock de los tres productos
-simulados (teclado 15, mouse 32, hub 8). No valida credenciales. Antes se usaba Prism, pero
-Prism responde el listado con el `producto_id` de ejemplo del contrato y el catálogo
-salía vacío.
-
-Productos sigue simulado (`internal/service/productos_simulados.go`) hasta tener su
-contrato.
+`PRODUCTOS_URL` y `STOCK_URL` son obligatorias. Con `docker compose --profile dev up`,
+`productos-mock` corre `scripts/productos-demo.mjs` en `http://productos-mock:4020` y
+`stock-mock` corre `scripts/stock-demo.mjs` en `http://stock-mock:4010`, con los mismos tres
+productos (teclado 15, mouse 32, hub 8). No validan credenciales y solo sirven para
+desarrollo: la API no tiene datos simulados. Antes se usaba Prism, pero Prism responde el
+listado con el `producto_id` de ejemplo del contrato y el catálogo salía vacío.
 
 ## Autenticación y autorización
 
@@ -138,9 +141,14 @@ La matriz de acceso por rol está en `apps/api/internal/api/acceso_test.go`:
 cd apps/api && go test ./internal/api -run Acceso -v
 ```
 
-Mientras Identidad (grupo 6) no entregue su servicio, `docker compose --profile dev up`
-levanta `identidad-dev`, que firma tokens de prueba con una llave generada al arrancar.
-Con los valores de `.env.example`:
+Con Identidad real (grupo 6), el emisor es `base-tecnica-grupo6` y los roles traen estos
+permisos: `administrador` tiene `catalogo:operar` y `catalogo:administrar`, y `operador`
+tiene `catalogo:operar` (los dos tienen `stock:consultar`, que pide Stock cuando el catálogo
+le reenvía el token). Ver [integración](docs/integracion.md).
+
+Para desarrollar sin Identidad, `docker compose --profile dev up` levanta `identidad-dev`,
+que firma tokens de prueba con una llave generada al arrancar. Con los valores de
+`.env.example`:
 
 ```sh
 TOKEN=$(curl -s "http://localhost:8090/dev/token?perfil=admin")
@@ -234,13 +242,11 @@ La CI exige `calidad`, `seguridad` e `imagen`. Si falta `SONAR_TOKEN`, calidad q
 
 Después del primer push, configurar protección de `main`: PR obligatorio, al menos una aprobación de otra persona y los tres checks requeridos. No habilitar bypass para integrar PR con fallas.
 
-## Pendientes del Hito 0
+## Estado
 
-- Confirmar número del servicio, alcance y dependencias con el documento de componentes.
-- Cargar SONAR_TOKEN de SonarQube Cloud en GitHub Actions Secrets y en Dependabot Secrets.
-- Confirmar la clave SonarQube propuesta y definir New Code y Quality Gate.
-- Agregar seed de datos de demo en el perfil `dev`.
-- Acordar con Identidad (grupo 6) la URL del JWKS, el emisor, la audiencia y los nombres de claims y permisos, y reemplazar `identidad-dev`.
-- Ejecutar Docker, escáneres y pipeline; guardar los enlaces de evidencia y proteger main.
+- Hito 2: lógica real sin datos simulados. Productos y Stock se consultan por sus APIs y las publicaciones y la auditoría se guardan en PostgreSQL.
+- Integración probada con los servicios reales de Identidad (grupo 6), Productos (grupo 3) y Stock (grupo 8). Ver [integración](docs/integracion.md).
+- Pendiente con Identidad: que emita `aud` con `stock,catalogo` (`JWT_AUDIENCES=stock,catalogo`).
+- Publicación de imágenes firmadas, paquete de microcomponentes y releases: ver [publicación](docs/publicacion.md).
 
 Reglas completas: [DAS](docs/DAS.md). Modos de falla: [documento](docs/modos-de-falla.md).

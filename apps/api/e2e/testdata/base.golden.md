@@ -39,9 +39,11 @@ PATCH /api/catalogo/{id} no UUID: 422 problem+json
 DELETE /api/catalogo/{id}: 204
 DELETE /api/catalogo/{id} inexistente: 404 problem+json
 DELETE /api/catalogo/{id} no UUID: 422 problem+json
+Reenvío a Productos: Bearer y X-Request-Id propagados
 prod /api/docs: 404
 prod /api/openapi.yaml: 404
 Configuración incompleta (sin DATABASE_URL): código 1
 Stock no disponible: 503 problem+json
+Productos no disponible: 503 problem+json
 PostgreSQL sin migraciones: /readyz 503
 PostgreSQL no disponible: /readyz 503
