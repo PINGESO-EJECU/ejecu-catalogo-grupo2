@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Imagen migrate: aplica db/migrations con cmd/migrar (librería goose v3.24.1 compilada
-# en el módulo de la API, solo con el driver de PostgreSQL) y termina.
+# en el módulo de la API, solo con el driver de PostgreSQL) y termina. migrar es un
+# binario estático, así que el runtime es el mismo distroless sin shell de la API.
 FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
 WORKDIR /src
 COPY apps/api/go.mod apps/api/go.sum ./
@@ -8,10 +9,10 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY apps/api/ ./
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/migrar ./cmd/migrar
-FROM alpine:3.23.7@sha256:ff7f0c727dd796aa36787bfcd9a64bf35a6ce72a73451b3359fde849b6703d63
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:f7f8f729987ad0fdf6b05eeeae94b26e6a0f613bdf46feea7fc40f7bd72953e6
 WORKDIR /app
-COPY --from=build /out/migrar /usr/local/bin/migrar
-COPY --chown=65532:65532 apps/api/db/migrations/ /app/db/migrations/
-USER 65532:65532
-ENTRYPOINT ["migrar", "-dir", "/app/db/migrations"]
+COPY --from=build --chown=nonroot:nonroot /out/migrar /app/migrar
+COPY --chown=nonroot:nonroot apps/api/db/migrations/ /app/db/migrations/
+USER nonroot:nonroot
+ENTRYPOINT ["/app/migrar", "-dir", "/app/db/migrations"]
 CMD ["up"]
