@@ -1,11 +1,17 @@
 # syntax=docker/dockerfile:1.7
+# Imagen migrate: aplica db/migrations con cmd/migrar (librería goose v3.24.1 compilada
+# en el módulo de la API, solo con el driver de PostgreSQL) y termina.
 FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
+WORKDIR /src
+COPY apps/api/go.mod apps/api/go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY apps/api/ ./
 ARG TARGETOS TARGETARCH
-RUN --mount=type=cache,target=/go/pkg/mod CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/migrar ./cmd/migrar
 FROM alpine:3.23.7@sha256:ff7f0c727dd796aa36787bfcd9a64bf35a6ce72a73451b3359fde849b6703d63
 WORKDIR /app
-COPY --from=build /go/bin/ /usr/local/bin/
+COPY --from=build /out/migrar /usr/local/bin/migrar
 COPY --chown=65532:65532 apps/api/db/migrations/ /app/db/migrations/
 USER 65532:65532
-ENTRYPOINT ["goose", "-dir", "/app/db/migrations", "postgres"]
+ENTRYPOINT ["migrar", "-dir", "/app/db/migrations"]
 CMD ["up"]

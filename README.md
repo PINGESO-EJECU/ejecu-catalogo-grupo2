@@ -34,11 +34,11 @@ pnpm codegen
 pnpm test:e2e:api
 ```
 
-El E2E (`apps/api/e2e/`) levanta PostgreSQL con Testcontainers, o usa `TEST_DATABASE_URL`, aplica las migraciones goose en una base nueva, inicia el binario real, valida el JWT contra un JWKS falso (401 sin token, 403 sin permiso), publica productos con `POST /api/catalogo` (incluidas publicaciones simultáneas del mismo producto), revisa la tabla `auditoria` y compara el reporte con `apps/api/e2e/testdata/base.golden.md`. Para regenerar el golden: `pnpm test:e2e:api:golden`. La cobertura Go se obtiene del binario compilado con `-cover` y de la propia prueba, y la del frontend de Vitest.
+El E2E (`apps/api/e2e/`) levanta PostgreSQL con Testcontainers, o usa `TEST_DATABASE_URL`, aplica las migraciones goose en una base nueva con el mismo binario de la imagen migrate (`cmd/migrar`: up, reset y up), inicia el binario real, valida el JWT contra un JWKS falso (401 sin token, 403 sin permiso), publica productos con `POST /api/catalogo` (incluidas publicaciones simultáneas del mismo producto), revisa la tabla `auditoria` y compara el reporte con `apps/api/e2e/testdata/base.golden.md`. Para regenerar el golden: `pnpm test:e2e:api:golden`. La cobertura Go se obtiene del binario compilado con `-cover` y de la propia prueba, y la del frontend de Vitest.
 
 `pnpm test:e2e:web` corre las pruebas Playwright de los microcomponentes (`apps/web/e2e/`) en Chromium, sobre la app de desarrollo con los mocks MSW: filtro por categoría y detalle, aviso de producto inexistente, y en Administración ocultar, quitar con confirmación, publicar (con validación y 409), mostrar y el rechazo de una versión vieja. La primera vez hay que instalar el navegador con `pnpm --filter @pingeso-ejecu/catalogo-ui exec playwright install chromium`; con `PLAYWRIGHT_CHROME=<ruta>` se usa un Chrome ya instalado.
 
-`pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/api/schema.d.ts`; ambos se commitean. `make generate` en `apps/api` genera el repositorio SQL con sqlc. La API sigue Handler → Service → Store. `/api/estado` solo informa que el servicio está arriba; no expone datos del catálogo.
+`pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/api/schema.d.ts`; ambos se commitean. `make generate` en `apps/api` genera el repositorio SQL con sqlc. Las migraciones se aplican con `go run ./cmd/migrar [up|down|reset|status]` (lee `GOOSE_DBSTRING` o `DATABASE_URL`), que es lo que corre la imagen `migrate`. La API sigue Handler → Service → Store. `/api/estado` solo informa que el servicio está arriba; no expone datos del catálogo.
 
 ## Microcomponentes
 

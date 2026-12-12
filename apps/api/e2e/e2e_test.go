@@ -33,7 +33,6 @@ import (
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
 )
 
 var actualizar = flag.Bool("actualizar", false, "reescribe testdata/base.golden.md con el reporte obtenido")
@@ -276,6 +275,7 @@ func (r *reporte) agregar(formato string, args ...any) {
 func TestCatalogo(t *testing.T) {
 	ctx := context.Background()
 	binario := compilarAPI(t)
+	binarioMigrar = compilar(t, "./cmd/migrar", "migrar")
 	servidor := servidorPostgres(t)
 	var rep reporte
 
@@ -390,28 +390,20 @@ func revisarSeed(t *testing.T, db string, rep *reporte) {
 	rep.agregar("Seed de desarrollo aplicado dos veces: %d publicaciones visibles, sin duplicados", total)
 }
 
-// migrar aplica las migraciones goose, las revierte todas y las vuelve a
-// aplicar, para probar también las secciones Down.
+// migrar aplica las migraciones con el binario real de la imagen migrate
+// (cmd/migrar): up, reset (todas las Down) y up de nuevo.
 func migrar(t *testing.T, db string, rep *reporte) {
 	t.Helper()
-	ctx := context.Background()
-	conexion, err := sql.Open("pgx", db)
-	if err != nil {
-		t.Fatalf("abrir base para goose: %v", err)
-	}
-	defer conexion.Close()
-	proveedor, err := goose.NewProvider(goose.DialectPostgres, conexion, os.DirFS("../db/migrations"))
-	if err != nil {
-		t.Fatalf("migraciones goose: %v", err)
-	}
-	if _, err := proveedor.Up(ctx); err != nil {
-		t.Fatalf("goose up: %v", err)
-	}
-	if _, err := proveedor.DownTo(ctx, 0); err != nil {
-		t.Fatalf("goose down: %v", err)
-	}
-	if _, err := proveedor.Up(ctx); err != nil {
-		t.Fatalf("goose up después de down: %v", err)
+	for _, comando := range []string{"up", "reset", "up"} {
+		cmd := exec.Command(binarioMigrar, "-dir", "../db/migrations", comando)
+		e := map[string]string{"GOOSE_DBSTRING": db}
+		if dir := os.Getenv("E2E_GOCOVERDIR"); dir != "" {
+			e["GOCOVERDIR"] = dir
+		}
+		cmd.Env = variables(e)
+		if salida, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("migrar %s: %v\n%s", comando, err, salida)
+		}
 	}
 	rep.agregar("Migraciones goose: up, down a 0 y up de nuevo sin errores")
 }
@@ -753,19 +745,27 @@ func revisarVersion(t *testing.T, rep *reporte) {
 
 var detalleInterno = regexp.MustCompile(`(?i)goroutine|\.go:\d|select |insert |pgx|sqlstate`)
 
+// binarioMigrar es cmd/migrar compilado con -cover: lo usa migrar.
+var binarioMigrar string
+
 // compilarAPI construye cmd/api con -cover. Si E2E_GOCOVERDIR está definida, el
 // binario deja ahí su cobertura para SonarQube.
 func compilarAPI(t *testing.T) string {
 	t.Helper()
-	nombre := "catalogo"
+	return compilar(t, "./cmd/api", "catalogo")
+}
+
+// compilar construye un comando del módulo con -cover en una carpeta temporal.
+func compilar(t *testing.T, paquete, nombre string) string {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		nombre += ".exe"
 	}
 	binario := filepath.Join(t.TempDir(), nombre)
-	cmd := exec.Command("go", "build", "-cover", "-o", binario, "./cmd/api")
+	cmd := exec.Command("go", "build", "-cover", "-o", binario, paquete)
 	cmd.Dir = ".."
 	if salida, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("compilar la API: %v\n%s", err, salida)
+		t.Fatalf("compilar %s: %v\n%s", paquete, err, salida)
 	}
 	return binario
 }
