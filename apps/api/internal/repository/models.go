@@ -20,4 +20,5 @@ type ItemsCatalogo struct {
 	Visible       bool
 	CreadoEn      pgtype.Timestamptz
 	ActualizadoEn pgtype.Timestamptz
+	Version       int32
 }

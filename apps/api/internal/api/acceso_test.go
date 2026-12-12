@@ -13,6 +13,7 @@ import (
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/autenticacion"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/autenticacion/emisorprueba"
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
+	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service/productosprueba"
 )
 
 const (
@@ -93,7 +94,7 @@ func TestAccesoPorRol(t *testing.T) {
 	auditoria := &auditoriaEnMemoria{}
 	publicadas := &publicaciones{visibles: map[string]bool{idTeclado: true, idMouse: true}}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{}, publicadas, auditoria), validador)
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{}, publicadas, auditoria), validador)
 
 	tokens := map[string]string{
 		"admin":               debe(t).firmar(emisor.TokenDePerfil("admin", audienciaPrueba)),
@@ -149,7 +150,7 @@ func TestAccesoPorRol(t *testing.T) {
 func TestAccesoSinXPermisoNoPideToken(t *testing.T) {
 	_, validador := identidadDePrueba(t)
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{}, todoPublicado(), sinAuditoria{}), validador)
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{}, todoPublicado(), sinAuditoria{}), validador)
 
 	for _, ruta := range []string{"/api/estado", "/api/openapi.yaml", "/healthz"} {
 		esperarEstado(t, pedirCon(mux, http.MethodGet, ruta, "", ""), http.StatusOK)
@@ -159,7 +160,7 @@ func TestAccesoSinXPermisoNoPideToken(t *testing.T) {
 func TestAccesoFallaCerradaSinValidador(t *testing.T) {
 	emisor, _ := identidadDePrueba(t)
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{}, todoPublicado(), sinAuditoria{}), nil)
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{}, todoPublicado(), sinAuditoria{}), nil)
 
 	token := debe(t).firmar(emisor.TokenDePerfil("admin", audienciaPrueba))
 	esperarEstado(t, pedirCon(mux, http.MethodGet, "/api/catalogo", token, ""), http.StatusUnauthorized)
@@ -176,7 +177,7 @@ func TestAccesoConJWKSCaidoResponde401(t *testing.T) {
 		t.Fatalf("un JWKS caído no debe impedir arrancar: %v", err)
 	}
 	mux := http.NewServeMux()
-	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(service.ProductosSimulados{}, &stockFijo{}, todoPublicado(), sinAuditoria{}), validador)
+	api.Registrar(mux, "test", baseDisponible{}, service.NuevoCatalogo(productosprueba.Fuente{}, &stockFijo{}, todoPublicado(), sinAuditoria{}), validador)
 
 	token := debe(t).firmar(emisor.TokenDePerfil("admin", audienciaPrueba))
 	esperarEstado(t, pedirCon(mux, http.MethodGet, "/api/catalogo", token, ""), http.StatusUnauthorized)

@@ -31,6 +31,20 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     read_only: true
+  # Perfil dev: publica en el catálogo los productos de demo (apps/api/db/seed/dev.sql)
+  # después de migrar. Es repetible. Fuera de desarrollo no se levanta.
+  seed:
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    profiles: [dev]
+    volumes: ['./apps/api/db/seed:/seed:ro']
+    command:
+      [psql, '${DATABASE_URL:?Completar .env}', -v, ON_ERROR_STOP=1, -f, /seed/dev.sql]
+    user: postgres
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
   frontend:
     build:
       context: .
@@ -53,8 +67,19 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     read_only: true
+  # Productos falso con los mismos productos (scripts/productos-demo.mjs). Para el
+  # Productos real del grupo 3, usar docker-compose.integracion.yaml.
+  productos-mock:
+    image: node:22.22.0-alpine3.23@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    profiles: [dev]
+    volumes: ['./scripts/productos-demo.mjs:/app/productos-demo.mjs:ro']
+    command: [node, /app/productos-demo.mjs]
+    ports: ['127.0.0.1:4020:4020']
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
   identidad-dev:
-    image: golang:1.26.11-alpine3.23@sha256:db99415e2625ce0ee03eed09edf7f32ae8c58dc399f28cc602a87fe7238119e4
+    image: golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef
     profiles: [dev]
     working_dir: /src/apps/api
     volumes: ['./apps/api:/src/apps/api:ro']

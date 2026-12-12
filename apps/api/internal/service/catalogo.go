@@ -28,6 +28,8 @@ var (
 	ErrSinPermiso = errors.New("sin permiso para la operación")
 	// ErrProductoYaEnCatalogo: el producto ya está publicado en el catálogo (409).
 	ErrProductoYaEnCatalogo = errors.New("el producto ya está agregado en el catálogo")
+	// ErrVersionDesactualizada: la publicación cambió desde que se leyó (409).
+	ErrVersionDesactualizada = errors.New("la publicación cambió desde que se leyó")
 )
 
 // ItemCatalogo representa un producto listo para ser comercializado, combinando
@@ -44,6 +46,7 @@ type ItemCatalogo struct {
 	Stock         int       `json:"stock" example:"15" doc:"Unidades disponibles en inventario"`
 	Disponible    bool      `json:"disponible" example:"true" doc:"Indica si tiene stock para compra inmediata"`
 	ActualizadoEn time.Time `json:"actualizado_en" doc:"Última actualización de datos"`
+	Version       int32     `json:"version" minimum:"1" example:"1" doc:"Versión de la publicación en el catálogo. Se envía en PATCH para rechazar cambios hechos sobre datos viejos"`
 }
 
 // Categoria representa las categorías disponibles en el catálogo.
@@ -60,10 +63,11 @@ type ProductoBase struct {
 	Nombre       string
 	Descripcion  string
 	CategoriaIDs []string
-	// Categoria es el nombre de la categoría. Productos no lo entrega: hoy solo lo
-	// llena ProductosSimulados y en el contrato del catálogo está obsoleto.
+	// Categoria es el nombre de la primera categoría. Productos no lo entrega en el
+	// producto: el cliente lo busca en GET /api/categorias. En el contrato del
+	// catálogo está obsoleto.
 	Categoria string
-	// Precio es el costo_unitario de Productos, que es el precio de venta con IVA.
+	// Precio es el precio_venta de Productos, en CLP con IVA incluido.
 	Precio       int64
 	PermiteVenta bool
 }
@@ -91,8 +95,8 @@ type Existencia struct {
 	ActualizadoEn time.Time
 }
 
-// FuenteProductos entrega los productos y categorías. Hoy la implementa
-// ProductosSimulados; en el Hito 2, el cliente del Servicio de Productos.
+// FuenteProductos entrega los productos y categorías. La implementa el cliente
+// del Servicio de Productos (internal/clientes/productos).
 type FuenteProductos interface {
 	ListarProductos(ctx context.Context, filtro FiltroProductos) ([]ProductoBase, error)
 	ObtenerProducto(ctx context.Context, id string) (ProductoBase, error)
@@ -115,19 +119,27 @@ type FuenteStock interface {
 // Productos y se piden a su API (dueño único del dato). La implementa
 // store.Postgres.
 type Publicaciones interface {
-	// Publicar guarda la publicación. Devuelve ErrProductoYaEnCatalogo si el
-	// producto ya estaba publicado.
-	Publicar(ctx context.Context, productoID string, visible bool) error
-	// Visibles devuelve los producto_id publicados y visibles.
-	Visibles(ctx context.Context) ([]string, error)
-	// EstaVisible indica si el producto está publicado y visible.
-	EstaVisible(ctx context.Context, productoID string) (bool, error)
-	// CambiarVisibilidad actualiza si el producto está visible en el catálogo.
-	// Devuelve ErrProductoNoEncontrado si no está publicado.
-	CambiarVisibilidad(ctx context.Context, productoID string, visible bool) error
+	// Publicar guarda la publicación con versión 1. Devuelve
+	// ErrProductoYaEnCatalogo si el producto ya estaba publicado.
+	Publicar(ctx context.Context, productoID string, visible bool) (Publicacion, error)
+	// Visibles devuelve las publicaciones visibles, en orden de publicación.
+	Visibles(ctx context.Context) ([]Publicacion, error)
+	// EstaVisible devuelve la publicación y si está publicada y visible.
+	EstaVisible(ctx context.Context, productoID string) (Publicacion, bool, error)
+	// CambiarVisibilidad actualiza si el producto está visible y sube la versión.
+	// Si version no es nil y no coincide con la guardada, devuelve
+	// ErrVersionDesactualizada. Devuelve ErrProductoNoEncontrado si no está publicado.
+	CambiarVisibilidad(ctx context.Context, productoID string, visible bool, version *int32) (Publicacion, error)
 	// Eliminar quita el producto del catálogo. Devuelve ErrProductoNoEncontrado
 	// si no estaba publicado.
 	Eliminar(ctx context.Context, productoID string) error
+}
+
+// Publicacion es lo que guarda el catálogo de un producto publicado.
+type Publicacion struct {
+	ProductoID string
+	Visible    bool
+	Version    int32
 }
 
 // Auditoria registra quién hizo qué en las operaciones que cambian datos del
@@ -171,9 +183,9 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 	if err != nil {
 		return Resultado{}, err
 	}
-	publicados := make(map[string]bool, len(visibles))
-	for _, id := range visibles {
-		publicados[id] = true
+	publicados := make(map[string]int32, len(visibles))
+	for _, pub := range visibles {
+		publicados[pub.ProductoID] = pub.Version
 	}
 	productos, err := c.productos.ListarProductos(ctx, FiltroProductos{CategoriaID: filtro.CategoriaID, SoloVendibles: true})
 	if err != nil {
@@ -183,7 +195,7 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 	for _, p := range productos {
 		// permite_venta se revisa aunque Productos ya lo filtre: un producto que no
 		// se puede vender nunca debe llegar al catálogo (modo de falla 5).
-		if publicados[p.ID] && p.PermiteVenta && (filtro.Categoria == "" || p.Categoria == filtro.Categoria) {
+		if _, ok := publicados[p.ID]; ok && p.PermiteVenta && (filtro.Categoria == "" || p.Categoria == filtro.Categoria) {
 			candidatos = append(candidatos, p)
 		}
 	}
@@ -198,7 +210,7 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 	vendibles := make([]ItemCatalogo, 0, len(candidatos))
 	for _, p := range candidatos {
 		if e, ok := existencias[p.ID]; ok && e.Stock > 0 {
-			vendibles = append(vendibles, armarItem(p, e))
+			vendibles = append(vendibles, armarItem(p, e, publicados[p.ID]))
 		}
 	}
 	return Resultado{Items: recortar(vendibles, pagina), Total: len(vendibles)}, nil
@@ -206,7 +218,7 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 
 // Obtener devuelve un producto vendible. Si no está publicado y visible, no existe, no se puede vender o no tiene stock, devuelve ErrProductoNoEncontrado.
 func (c *Catalogo) Obtener(ctx context.Context, id string) (ItemCatalogo, error) {
-	visible, err := c.publicaciones.EstaVisible(ctx, id)
+	pub, visible, err := c.publicaciones.EstaVisible(ctx, id)
 	if err != nil {
 		return ItemCatalogo{}, err
 	}
@@ -227,7 +239,7 @@ func (c *Catalogo) Obtener(ctx context.Context, id string) (ItemCatalogo, error)
 	if e.Stock <= 0 {
 		return ItemCatalogo{}, ErrProductoNoEncontrado
 	}
-	return armarItem(p, e), nil
+	return armarItem(p, e, pub.Version), nil
 }
 
 // Categorias devuelve las categorías del catálogo.
@@ -259,20 +271,24 @@ func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarPr
 	if err != nil {
 		return ItemCatalogo{}, err
 	}
-	if err := c.publicaciones.Publicar(ctx, entrada.ProductoID, entrada.Visible); err != nil {
+	pub, err := c.publicaciones.Publicar(ctx, entrada.ProductoID, entrada.Visible)
+	if err != nil {
 		return ItemCatalogo{}, err
 	}
 	c.auditar(ctx, fmt.Sprintf("catalogo.publicar producto_id=%s visible=%t", entrada.ProductoID, entrada.Visible))
-	return armarItem(p, e), nil
+	return armarItem(p, e, pub.Version), nil
 }
 
 // CambiarVisibilidad actualiza si un producto publicado se muestra en el catálogo,
-// audita el cambio y devuelve el detalle actualizado del ítem.
-func (c *Catalogo) CambiarVisibilidad(ctx context.Context, id string, visible bool) (ItemCatalogo, error) {
-	if err := c.publicaciones.CambiarVisibilidad(ctx, id, visible); err != nil {
+// audita el cambio y devuelve el detalle actualizado del ítem. Si se indica la
+// versión leída y la publicación cambió desde entonces, devuelve
+// ErrVersionDesactualizada sin modificar nada (modo de falla 19).
+func (c *Catalogo) CambiarVisibilidad(ctx context.Context, id string, visible bool, version *int32) (ItemCatalogo, error) {
+	pub, err := c.publicaciones.CambiarVisibilidad(ctx, id, visible, version)
+	if err != nil {
 		return ItemCatalogo{}, err
 	}
-	c.auditar(ctx, fmt.Sprintf("catalogo.visibilidad producto_id=%s visible=%t", id, visible))
+	c.auditar(ctx, fmt.Sprintf("catalogo.visibilidad producto_id=%s visible=%t version=%d", id, visible, pub.Version))
 	p, err := c.productos.ObtenerProducto(ctx, id)
 	if err != nil {
 		return ItemCatalogo{}, err
@@ -281,7 +297,7 @@ func (c *Catalogo) CambiarVisibilidad(ctx context.Context, id string, visible bo
 	if err != nil {
 		return ItemCatalogo{}, err
 	}
-	item := armarItem(p, e)
+	item := armarItem(p, e, pub.Version)
 	item.Disponible = visible && e.Stock > 0
 	return item, nil
 }
@@ -330,7 +346,7 @@ func (c *Catalogo) existencias(ctx context.Context, ids []string) (map[string]Ex
 // monedaCLP es la moneda de todos los montos: Productos los entrega en pesos chilenos.
 const monedaCLP = "CLP"
 
-func armarItem(p ProductoBase, e Existencia) ItemCatalogo {
+func armarItem(p ProductoBase, e Existencia, version int32) ItemCatalogo {
 	return ItemCatalogo{
 		ID:            p.ID,
 		SKU:           p.SKU,
@@ -343,6 +359,7 @@ func armarItem(p ProductoBase, e Existencia) ItemCatalogo {
 		Stock:         int(e.Stock),
 		Disponible:    e.Stock > 0,
 		ActualizadoEn: e.ActualizadoEn,
+		Version:       version,
 	}
 }
 

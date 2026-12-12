@@ -11,23 +11,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const actualizarVisibilidad = `-- name: ActualizarVisibilidad :execrows
+const actualizarVisibilidad = `-- name: ActualizarVisibilidad :one
 UPDATE items_catalogo
-SET visible = $2, actualizado_en = now()
-WHERE producto_id = $1
+SET visible = $1, version = version + 1, actualizado_en = now()
+WHERE producto_id = $2
+  AND ($3::integer IS NULL OR version = $3::integer)
+RETURNING producto_id, visible, version
 `
 
 type ActualizarVisibilidadParams struct {
-	ProductoID pgtype.UUID
 	Visible    bool
+	ProductoID pgtype.UUID
+	Version    pgtype.Int4
 }
 
-func (q *Queries) ActualizarVisibilidad(ctx context.Context, arg ActualizarVisibilidadParams) (int64, error) {
-	result, err := q.db.Exec(ctx, actualizarVisibilidad, arg.ProductoID, arg.Visible)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type ActualizarVisibilidadRow struct {
+	ProductoID pgtype.UUID
+	Visible    bool
+	Version    int32
+}
+
+// Si viene `version`, solo actualiza si coincide con la guardada. Con dos PATCH
+// simultáneos de la misma versión, el segundo espera el lock de la fila, vuelve a
+// evaluar el WHERE con la versión nueva y no actualiza nada.
+func (q *Queries) ActualizarVisibilidad(ctx context.Context, arg ActualizarVisibilidadParams) (ActualizarVisibilidadRow, error) {
+	row := q.db.QueryRow(ctx, actualizarVisibilidad, arg.Visible, arg.ProductoID, arg.Version)
+	var i ActualizarVisibilidadRow
+	err := row.Scan(&i.ProductoID, &i.Visible, &i.Version)
+	return i, err
 }
 
 const eliminarPublicacion = `-- name: EliminarPublicacion :execrows
@@ -44,25 +55,30 @@ func (q *Queries) EliminarPublicacion(ctx context.Context, productoID pgtype.UUI
 }
 
 const listarVisibles = `-- name: ListarVisibles :many
-SELECT producto_id
+SELECT producto_id, version
 FROM items_catalogo
 WHERE visible
 ORDER BY creado_en, producto_id
 `
 
-func (q *Queries) ListarVisibles(ctx context.Context) ([]pgtype.UUID, error) {
+type ListarVisiblesRow struct {
+	ProductoID pgtype.UUID
+	Version    int32
+}
+
+func (q *Queries) ListarVisibles(ctx context.Context) ([]ListarVisiblesRow, error) {
 	rows, err := q.db.Query(ctx, listarVisibles)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []ListarVisiblesRow
 	for rows.Next() {
-		var producto_id pgtype.UUID
-		if err := rows.Scan(&producto_id); err != nil {
+		var i ListarVisiblesRow
+		if err := rows.Scan(&i.ProductoID, &i.Version); err != nil {
 			return nil, err
 		}
-		items = append(items, producto_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -71,27 +87,28 @@ func (q *Queries) ListarVisibles(ctx context.Context) ([]pgtype.UUID, error) {
 }
 
 const obtenerPublicacion = `-- name: ObtenerPublicacion :one
-SELECT producto_id, visible, creado_en, actualizado_en
+SELECT producto_id, visible, version
 FROM items_catalogo
 WHERE producto_id = $1
 `
 
-func (q *Queries) ObtenerPublicacion(ctx context.Context, productoID pgtype.UUID) (ItemsCatalogo, error) {
+type ObtenerPublicacionRow struct {
+	ProductoID pgtype.UUID
+	Visible    bool
+	Version    int32
+}
+
+func (q *Queries) ObtenerPublicacion(ctx context.Context, productoID pgtype.UUID) (ObtenerPublicacionRow, error) {
 	row := q.db.QueryRow(ctx, obtenerPublicacion, productoID)
-	var i ItemsCatalogo
-	err := row.Scan(
-		&i.ProductoID,
-		&i.Visible,
-		&i.CreadoEn,
-		&i.ActualizadoEn,
-	)
+	var i ObtenerPublicacionRow
+	err := row.Scan(&i.ProductoID, &i.Visible, &i.Version)
 	return i, err
 }
 
 const publicarProducto = `-- name: PublicarProducto :one
 INSERT INTO items_catalogo (producto_id, visible)
 VALUES ($1, $2)
-RETURNING producto_id, visible, creado_en, actualizado_en
+RETURNING producto_id, visible, version
 `
 
 type PublicarProductoParams struct {
@@ -99,15 +116,16 @@ type PublicarProductoParams struct {
 	Visible    bool
 }
 
-func (q *Queries) PublicarProducto(ctx context.Context, arg PublicarProductoParams) (ItemsCatalogo, error) {
+type PublicarProductoRow struct {
+	ProductoID pgtype.UUID
+	Visible    bool
+	Version    int32
+}
+
+func (q *Queries) PublicarProducto(ctx context.Context, arg PublicarProductoParams) (PublicarProductoRow, error) {
 	row := q.db.QueryRow(ctx, publicarProducto, arg.ProductoID, arg.Visible)
-	var i ItemsCatalogo
-	err := row.Scan(
-		&i.ProductoID,
-		&i.Visible,
-		&i.CreadoEn,
-		&i.ActualizadoEn,
-	)
+	var i PublicarProductoRow
+	err := row.Scan(&i.ProductoID, &i.Visible, &i.Version)
 	return i, err
 }
 

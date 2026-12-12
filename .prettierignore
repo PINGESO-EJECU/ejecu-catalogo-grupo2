@@ -11,3 +11,7 @@ node_modules/
 apps/api/e2e/testdata/*.golden.md
 
 apps/web/src/api/schema.d.ts
+apps/web/public/mockServiceWorker.js
+apps/web/paquete/
+apps/web/playwright-report/
+apps/web/test-results/

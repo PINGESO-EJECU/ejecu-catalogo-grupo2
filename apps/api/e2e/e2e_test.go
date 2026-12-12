@@ -33,7 +33,6 @@ import (
 	"github.com/JohannySimken/ejecu-catalogo-grupo2/apps/api/internal/service"
 	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
 )
 
 var actualizar = flag.Bool("actualizar", false, "reescribe testdata/base.golden.md con el reporte obtenido")
@@ -42,7 +41,7 @@ const (
 	rutaGolden = "testdata/base.golden.md"
 	apiURL     = "http://localhost:8080"
 
-	// Productos y categorías de service.ProductosSimulados (Servicio de Productos).
+	// Productos y categorías que sirve productosFalso (Servicio de Productos).
 	idAccesorios = "1e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b"
 	idTeclado    = "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60"
 	idMouse      = "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d"
@@ -156,6 +155,89 @@ func (s *stockFalso) copia() []credenciales {
 	return append([]credenciales(nil), s.recibidas...)
 }
 
+// productosFalso responde como el Servicio de Productos
+// (contracts/externos/productos.yaml): GET /api/productos, GET /api/productos/{id}
+// y GET /api/categorias. Guarda las credenciales que recibe.
+type productosFalso struct {
+	mu        sync.Mutex
+	recibidas []credenciales
+}
+
+var rutaProducto = regexp.MustCompile(`^/api/productos/([0-9a-f-]{36})$`)
+
+const (
+	idPerifericos  = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
+	idDepartamento = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
+)
+
+var catalogoProductos = []map[string]any{
+	producto(idTeclado, "ELEC-000001", "Teclado Mecánico RGB", idPerifericos, 49990),
+	producto(idMouse, "ELEC-000002", "Mouse Inalámbrico Ergonómico", idPerifericos, 29990),
+	producto(idHub, "ACC-000001", "Hub USB-C 7 en 1", idAccesorios, 21990),
+}
+
+var categoriasProductos = []map[string]any{
+	{"id": idPerifericos, "nombre": "Periféricos"},
+	{"id": idAccesorios, "nombre": "Accesorios"},
+}
+
+func producto(id, sku, nombre, categoria string, precio int64) map[string]any {
+	return map[string]any{
+		"id": id, "sku": sku, "departamento_id": idDepartamento, "nombre": nombre, "descripcion": nombre,
+		"categoria_ids": []string{categoria}, "costo_unitario": precio / 2, "precio_venta": precio,
+		"tipo_impuesto": "IVA", "permite_venta": true, "activo": true,
+		"creado_en": "2026-12-01T12:00:00Z", "actualizado_en": "2026-12-01T12:00:00Z",
+	}
+}
+
+func (p *productosFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.recibidas = append(p.recibidas, credenciales{r.Header.Get("Authorization"), r.Header.Get("X-Request-Id")})
+	p.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.URL.Path == "/api/categorias":
+		_ = json.NewEncoder(w).Encode(map[string]any{"categorias": categoriasProductos, "total": len(categoriasProductos)})
+		return
+	case r.URL.Path == "/api/productos":
+		lista := []map[string]any{}
+		for _, prod := range catalogoProductos {
+			if c := r.URL.Query().Get("categoria_id"); c != "" && !slices.Contains(prod["categoria_ids"].([]string), c) {
+				continue
+			}
+			lista = append(lista, prod)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"productos": lista, "total": len(lista)})
+		return
+	}
+	if m := rutaProducto.FindStringSubmatch(r.URL.Path); m != nil {
+		for _, prod := range catalogoProductos {
+			if prod["id"] == m[1] {
+				_ = json.NewEncoder(w).Encode(prod)
+				return
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = io.WriteString(w, `{"title":"Not Found","status":404}`)
+}
+
+func (p *productosFalso) reiniciar() {
+	p.mu.Lock()
+	p.recibidas = nil
+	p.mu.Unlock()
+}
+
+func (p *productosFalso) copia() []credenciales {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]credenciales(nil), p.recibidas...)
+}
+
+// productosURL es la URL del productosFalso (PRODUCTOS_URL de la API).
+var productosURL string
+
 // identidadFalsa hace de servicio de Identidad: sirve el JWKS (AUTH_JWKS_URL) y
 // firma los tokens de cada perfil. tokens["admin"] es el que usan pedir y enviar
 // por defecto.
@@ -193,6 +275,7 @@ func (r *reporte) agregar(formato string, args ...any) {
 func TestCatalogo(t *testing.T) {
 	ctx := context.Background()
 	binario := compilarAPI(t)
+	binarioMigrar = compilar(t, "./cmd/migrar", "migrar")
 	servidor := servidorPostgres(t)
 	var rep reporte
 
@@ -202,6 +285,10 @@ func TestCatalogo(t *testing.T) {
 	stock := &stockFalso{}
 	servidorStock := httptest.NewServer(stock)
 	t.Cleanup(servidorStock.Close)
+	productos := &productosFalso{}
+	servidorProductos := httptest.NewServer(productos)
+	t.Cleanup(servidorProductos.Close)
+	productosURL = servidorProductos.URL
 	identidadFalsa(t)
 
 	api := arrancar(t, binario, entorno("test", db, servidorStock.URL))
@@ -219,6 +306,7 @@ func TestCatalogo(t *testing.T) {
 	publicar(t, &rep)
 	revisarTabla(t, ctx, db, &rep)
 	revisarCatalogo(t, stock, &rep)
+	revisarReenvioProductos(t, productos, &rep)
 	api.detener(t)
 
 	api = arrancar(t, binario, entorno("prod", db, servidorStock.URL))
@@ -245,6 +333,18 @@ func TestCatalogo(t *testing.T) {
 	rep.agregar("Stock no disponible: %d problem+json", r.estado)
 	api.detener(t)
 
+	// Modo de falla 12: Productos caído responde 503 rápido, sin colgar la request.
+	sinProductos := entorno("test", db, servidorStock.URL)
+	sinProductos["PRODUCTOS_URL"] = "http://127.0.0.1:1"
+	api = arrancar(t, binario, sinProductos)
+	inicio = time.Now()
+	r = pedir(t, "/api/catalogo", nil)
+	esperar(t, r.estado == http.StatusServiceUnavailable && r.esProblema(), "Productos caído: %d %s", r.estado, r.tipo)
+	esperar(t, time.Since(inicio) < 6*time.Second, "la request quedó colgada")
+	esperar(t, !detalleInterno.Match(r.cuerpo), "el error expone detalles internos: %s", r.cuerpo)
+	rep.agregar("Productos no disponible: %d problem+json", r.estado)
+	api.detener(t)
+
 	// /readyz exige la base migrada, no solo que PostgreSQL conteste.
 	api = arrancar(t, binario, entorno("test", nuevaBase(t, servidor), servidorStock.URL))
 	r = pedir(t, "/readyz", nil)
@@ -258,31 +358,52 @@ func TestCatalogo(t *testing.T) {
 	rep.agregar("PostgreSQL no disponible: /readyz %d", r.estado)
 	api.detener(t)
 
+	revisarSeed(t, nuevaBase(t, servidor), &rep)
+
 	compararGolden(t, rep)
 }
 
-// migrar aplica las migraciones goose, las revierte todas y las vuelve a
-// aplicar, para probar también las secciones Down.
-func migrar(t *testing.T, db string, rep *reporte) {
+// revisarSeed aplica dos veces el seed del perfil dev (db/seed/dev.sql) sobre una
+// base migrada: debe dejar las tres publicaciones de demo sin duplicarlas.
+func revisarSeed(t *testing.T, db string, rep *reporte) {
 	t.Helper()
-	ctx := context.Background()
+	migrar(t, db, &reporte{})
+	seed, err := os.ReadFile("../db/seed/dev.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
 	conexion, err := sql.Open("pgx", db)
 	if err != nil {
-		t.Fatalf("abrir base para goose: %v", err)
+		t.Fatal(err)
 	}
 	defer conexion.Close()
-	proveedor, err := goose.NewProvider(goose.DialectPostgres, conexion, os.DirFS("../db/migrations"))
-	if err != nil {
-		t.Fatalf("migraciones goose: %v", err)
+	for range 2 {
+		if _, err := conexion.Exec(string(seed)); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
 	}
-	if _, err := proveedor.Up(ctx); err != nil {
-		t.Fatalf("goose up: %v", err)
+	var total, visibles int
+	if err := conexion.QueryRow("SELECT count(*), count(*) FILTER (WHERE visible) FROM items_catalogo").Scan(&total, &visibles); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := proveedor.DownTo(ctx, 0); err != nil {
-		t.Fatalf("goose down: %v", err)
-	}
-	if _, err := proveedor.Up(ctx); err != nil {
-		t.Fatalf("goose up después de down: %v", err)
+	esperar(t, total == 3 && visibles == 3, "seed: %d publicaciones, %d visibles", total, visibles)
+	rep.agregar("Seed de desarrollo aplicado dos veces: %d publicaciones visibles, sin duplicados", total)
+}
+
+// migrar aplica las migraciones con el binario real de la imagen migrate
+// (cmd/migrar): up, reset (todas las Down) y up de nuevo.
+func migrar(t *testing.T, db string, rep *reporte) {
+	t.Helper()
+	for _, comando := range []string{"up", "reset", "up"} {
+		cmd := exec.Command(binarioMigrar, "-dir", "../db/migrations", comando)
+		e := map[string]string{"GOOSE_DBSTRING": db}
+		if dir := os.Getenv("E2E_GOCOVERDIR"); dir != "" {
+			e["GOCOVERDIR"] = dir
+		}
+		cmd.Env = variables(e)
+		if salida, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("migrar %s: %v\n%s", comando, err, salida)
+		}
 	}
 	rep.agregar("Migraciones goose: up, down a 0 y up de nuevo sin errores")
 }
@@ -538,6 +659,8 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	esperar(t, r.estado == http.StatusOK, "PATCH mostrar mouse: %d %s", r.estado, r.cuerpo)
 	rep.agregar("PATCH /api/catalogo/{id} mostrar: %d", r.estado)
 
+	revisarVersion(t, rep)
+
 	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idInexistente, map[string]any{"visible": false})
 	esperar(t, r.estado == http.StatusNotFound && r.esProblema(), "PATCH inexistente: %d %s", r.estado, r.cuerpo)
 	rep.agregar("PATCH /api/catalogo/{id} inexistente: %d problem+json", r.estado)
@@ -563,21 +686,86 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	rep.agregar("DELETE /api/catalogo/{id} no UUID: %d problem+json", r.estado)
 }
 
+// revisarReenvioProductos cubre el modo de falla 17 hacia Productos: el JWT y el
+// X-Request-Id de la request original llegan en cada llamada.
+func revisarReenvioProductos(t *testing.T, productos *productosFalso, rep *reporte) {
+	t.Helper()
+	productos.reiniciar()
+	r := pedir(t, "/api/catalogo/"+idTeclado, map[string]string{"Cookie": "sesion=" + tokens["operacion"], "X-Request-Id": "e2e-productos"})
+	esperar(t, r.estado == http.StatusOK, "detalle con sesión: %d", r.estado)
+	recibidas := productos.copia()
+	esperar(t, len(recibidas) > 0, "Productos no recibió llamadas")
+	for _, c := range recibidas {
+		esperar(t, c == credenciales{"Bearer " + tokens["operacion"], "e2e-productos"}, "Productos recibió %+v", c)
+	}
+	rep.agregar("Reenvío a Productos: Bearer y X-Request-Id propagados")
+}
+
+// revisarVersion cubre el modo de falla 19: dos administradores cambian la misma
+// publicación a la vez con la versión que leyeron, y solo uno de los cambios se aplica.
+func revisarVersion(t *testing.T, rep *reporte) {
+	t.Helper()
+	var leido service.ItemCatalogo
+	r := pedir(t, "/api/catalogo/"+idMouse, nil)
+	decodificar(t, r, &leido)
+	esperar(t, r.estado == http.StatusOK && leido.Version > 0, "detalle del mouse: %d %+v", r.estado, leido)
+
+	estados := make(chan int, publicacionesConcurrentes)
+	var grupo sync.WaitGroup
+	for range publicacionesConcurrentes {
+		grupo.Go(func() {
+			r, err := pedirComoAdmin(http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": true, "version": leido.Version})
+			if err != nil || (r.estado == http.StatusConflict && !r.esProblema()) {
+				estados <- 0
+				return
+			}
+			estados <- r.estado
+		})
+	}
+	grupo.Wait()
+	close(estados)
+	conteo := map[int]int{}
+	for e := range estados {
+		conteo[e]++
+	}
+	esperar(t, conteo[http.StatusOK] == 1 && conteo[http.StatusConflict] == publicacionesConcurrentes-1,
+		"PATCH simultáneos con la misma versión: %v", conteo)
+	rep.agregar("%d PATCH simultáneos con la misma versión: 1 con 200, %d con 409 problem+json",
+		publicacionesConcurrentes, conteo[http.StatusConflict])
+
+	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": false, "version": leido.Version})
+	esperar(t, r.estado == http.StatusConflict && r.esProblema(), "PATCH con versión vieja: %d %s", r.estado, r.cuerpo)
+	rep.agregar("PATCH /api/catalogo/{id} con versión vieja: %d problem+json", r.estado)
+
+	var actual service.ItemCatalogo
+	decodificar(t, pedir(t, "/api/catalogo/"+idMouse, nil), &actual)
+	esperar(t, actual.Version == leido.Version+1, "versión después del cambio: %d, antes %d", actual.Version, leido.Version)
+	rep.agregar("Versión después de un cambio aceptado: +1")
+}
+
 var detalleInterno = regexp.MustCompile(`(?i)goroutine|\.go:\d|select |insert |pgx|sqlstate`)
+
+// binarioMigrar es cmd/migrar compilado con -cover: lo usa migrar.
+var binarioMigrar string
 
 // compilarAPI construye cmd/api con -cover. Si E2E_GOCOVERDIR está definida, el
 // binario deja ahí su cobertura para SonarQube.
 func compilarAPI(t *testing.T) string {
 	t.Helper()
-	nombre := "catalogo"
+	return compilar(t, "./cmd/api", "catalogo")
+}
+
+// compilar construye un comando del módulo con -cover en una carpeta temporal.
+func compilar(t *testing.T, paquete, nombre string) string {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		nombre += ".exe"
 	}
 	binario := filepath.Join(t.TempDir(), nombre)
-	cmd := exec.Command("go", "build", "-cover", "-o", binario, "./cmd/api")
+	cmd := exec.Command("go", "build", "-cover", "-o", binario, paquete)
 	cmd.Dir = ".."
 	if salida, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("compilar la API: %v\n%s", err, salida)
+		t.Fatalf("compilar %s: %v\n%s", paquete, err, salida)
 	}
 	return binario
 }
@@ -623,6 +811,7 @@ func entorno(api, db, stockURL string) map[string]string {
 		"AUTH_ISSUER":   emisorJWT,
 		"AUTH_AUDIENCE": audienciaJWT,
 		"FRONTEND_URL":  "http://localhost:5120",
+		"PRODUCTOS_URL": productosURL,
 		"STOCK_URL":     stockURL,
 		"TZ":            "America/Santiago",
 	}
@@ -636,7 +825,7 @@ func entorno(api, db, stockURL string) map[string]string {
 // API, más las indicadas.
 func variables(e map[string]string) []string {
 	propias := map[string]bool{"GOCOVERDIR": true}
-	for _, n := range []string{"API_ENV", "API_PORT", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "STOCK_URL", "TZ"} {
+	for _, n := range []string{"API_ENV", "API_PORT", "DATABASE_URL", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_AUDIENCE", "FRONTEND_URL", "PRODUCTOS_URL", "STOCK_URL", "TZ"} {
 		propias[n] = true
 	}
 	var salida []string
@@ -816,17 +1005,26 @@ func enviarComo(autorizacion string, cuerpo map[string]any) (respuesta, error) {
 // enviarMetodo envía una request HTTP con método y cuerpo JSON opcional usando el token admin.
 func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) respuesta {
 	t.Helper()
+	r, err := pedirComoAdmin(metodo, ruta, cuerpo)
+	if err != nil {
+		t.Fatalf("%s %s: %v", metodo, ruta, err)
+	}
+	return r
+}
+
+// pedirComoAdmin es enviarMetodo sin *testing.T, para usarlo desde goroutines.
+func pedirComoAdmin(metodo, ruta string, cuerpo map[string]any) (respuesta, error) {
 	var body io.Reader
 	if cuerpo != nil {
 		datos, err := json.Marshal(cuerpo)
 		if err != nil {
-			t.Fatalf("marshal %s %s: %v", metodo, ruta, err)
+			return respuesta{}, err
 		}
 		body = bytes.NewReader(datos)
 	}
 	req, err := http.NewRequest(metodo, apiURL+ruta, body)
 	if err != nil {
-		t.Fatalf("request %s %s: %v", metodo, ruta, err)
+		return respuesta{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tokens["admin"])
 	if cuerpo != nil {
@@ -835,14 +1033,14 @@ func enviarMetodo(t *testing.T, metodo, ruta string, cuerpo map[string]any) resp
 	cliente := http.Client{Timeout: 15 * time.Second}
 	res, err := cliente.Do(req)
 	if err != nil {
-		t.Fatalf("%s %s: %v", metodo, ruta, err)
+		return respuesta{}, err
 	}
 	defer res.Body.Close()
 	leido, err := io.ReadAll(res.Body)
 	if err != nil {
-		t.Fatalf("leer %s %s: %v", metodo, ruta, err)
+		return respuesta{}, err
 	}
-	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}
+	return respuesta{res.StatusCode, res.Header.Get("Content-Type"), leido, res.Header}, nil
 }
 
 func decodificar(t *testing.T, r respuesta, destino any) {

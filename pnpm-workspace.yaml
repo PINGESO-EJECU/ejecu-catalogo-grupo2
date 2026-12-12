@@ -16,3 +16,12 @@ catalog:
   'lefthook': 2.1.10
   '@types/react': 19.2.14
   '@types/react-dom': 19.2.3
+  'openapi-fetch': 0.15.2
+  '@tanstack/react-query': 5.101.4
+  'react-hook-form': 7.83.0
+  'react-router': 8.5.4
+  '@base-ui/react': 1.6.0
+  'tailwindcss': 4.3.3
+  '@tailwindcss/vite': 4.3.3
+  'msw': 2.15.0
+  '@playwright/test': 1.62.0
