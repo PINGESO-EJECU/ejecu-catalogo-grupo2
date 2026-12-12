@@ -38,6 +38,44 @@ El E2E (`apps/api/e2e/`) levanta PostgreSQL con Testcontainers, o usa `TEST_DATA
 
 `pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/api/schema.d.ts`; ambos se commitean. `make generate` en `apps/api` genera el repositorio SQL con sqlc. La API sigue Handler → Service → Store. `/api/estado` solo informa que el servicio está arriba; no expone datos del catálogo.
 
+## Microcomponentes
+
+`apps/web` entrega el frontend del Catálogo como microcomponentes React (DAS, sección 3),
+exportados desde `apps/web/src/index.ts` para que los compongan los grupos cliente:
+
+| Componente               | Qué hace                                                                 | Permiso                |
+| ------------------------ | ------------------------------------------------------------------------ | ---------------------- |
+| `ListadoCatalogo`        | Productos vendibles, filtro por categoría y paginación (`X-Total-Count`) | `catalogo:operar`      |
+| `DetalleProducto`        | Ficha de un producto con precio, stock y fecha de actualización          | `catalogo:operar`      |
+| `AdministracionCatalogo` | Publicar, ocultar, volver a mostrar y quitar productos, con confirmación | `catalogo:administrar` |
+| `EstadoCatalogo`         | Indica si la API responde                                                | Ninguno                |
+
+Todos reciben por props `baseUrl` (origen de la API; vacío para el mismo origen) y,
+opcionalmente, `token` (se envía como `Authorization: Bearer`; sin token viaja la cookie
+`sesion`) y `queryClient` (el de React Query de la app que compone, para que un cambio en
+Administración actualice el listado). `ListadoCatalogo` acepta `alSeleccionar(id)` para abrir
+el detalle con el router de quien compone. Los errores de la API (401, 403, 404, 409, 503) se
+muestran como mensajes para la persona.
+
+```tsx
+<ListadoCatalogo baseUrl="https://catalogo.example" alSeleccionar={(id) => navegar(`/productos/${id}`)} />
+<AdministracionCatalogo baseUrl="https://catalogo.example" token={jwt} />
+```
+
+Cada uno vive en `src/componentes/<nombre>/` con la vista (`<nombre>.tsx`), el cliente
+tipado con openapi-fetch (`<nombre>.api.ts`, único lugar con `fetch`) y el estado con React
+Query (`use-<nombre>.ts`). Ninguno importa a otro. Los estilos son clases de Tailwind: la app
+que compone debe incluir el paquete en su `@source` de Tailwind.
+
+La app de desarrollo (`pnpm dev`, http://127.0.0.1:5173) monta los cuatro con React Router y
+mocks MSW (`src/mocks/handlers.ts`), que guardan en memoria las publicaciones. Con
+`VITE_MOCKS=off pnpm dev` usa la API real en `localhost:5121` por el proxy de Vite. Los
+mismos handlers sirven en las pruebas (`msw/node`). El worker de MSW
+(`public/mockServiceWorker.js`) solo se sirve en desarrollo y no entra al build.
+
+Diferencias con el DAS: los componentes usan `@base-ui/react` directamente (diálogo de
+confirmación) en vez de los generados por la CLI de shadcn, y aún no hay pruebas Playwright.
+
 ## Servicios externos
 
 Catálogo combina Productos (grupo 3) y Stock (grupo 8). Sus contratos se copian sin
@@ -193,7 +231,7 @@ Después del primer push, configurar protección de `main`: PR obligatorio, al m
 - Confirmar número del servicio, alcance y dependencias con el documento de componentes.
 - Cargar SONAR_TOKEN de SonarQube Cloud en GitHub Actions Secrets y en Dependabot Secrets.
 - Confirmar la clave SonarQube propuesta y definir New Code y Quality Gate.
-- Agregar seed cuando exista esquema de catálogo y app de desarrollo con mocks MSW.
+- Agregar seed de datos de demo en el perfil `dev`.
 - Acordar con Identidad (grupo 6) la URL del JWKS, el emisor, la audiencia y los nombres de claims y permisos, y reemplazar `identidad-dev`.
 - Publicación del paquete UI, SBOM y firma de imágenes pendiente.
 - Ejecutar Docker, escáneres y pipeline; guardar los enlaces de evidencia y proteger main.

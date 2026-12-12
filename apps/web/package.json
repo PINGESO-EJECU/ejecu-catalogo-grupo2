@@ -11,7 +11,12 @@
   },
   "dependencies": {
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "openapi-fetch": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "react-hook-form": "catalog:",
+    "react-router": "catalog:",
+    "@base-ui/react": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",
@@ -21,6 +26,9 @@
     "@vitest/coverage-v8": "catalog:",
     "openapi-typescript": "catalog:",
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:"
+    "@types/react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "msw": "catalog:"
   }
 }

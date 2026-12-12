@@ -1,0 +1,62 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  cambiarVisibilidad,
+  consultarPublicados,
+  publicarProducto,
+  quitarProducto,
+  type Conexion,
+} from './administracion-catalogo.api'
+
+export type Operacion =
+  | { tipo: 'publicar'; productoId: string; visible: boolean }
+  | { tipo: 'visibilidad'; productoId: string; visible: boolean }
+  | { tipo: 'quitar'; productoId: string }
+
+const avisos: Record<Operacion['tipo'], string> = {
+  publicar: 'Producto publicado',
+  visibilidad: 'Visibilidad actualizada',
+  quitar: 'Producto quitado del catálogo',
+}
+
+/** Llama a la API según la operación pedida. */
+export function ejecutar(conexion: Conexion, op: Operacion): Promise<unknown> {
+  switch (op.tipo) {
+    case 'publicar':
+      return publicarProducto(conexion, op.productoId, op.visible)
+    case 'visibilidad':
+      return cambiarVisibilidad(conexion, op.productoId, op.visible)
+    case 'quitar':
+      return quitarProducto(conexion, op.productoId)
+  }
+}
+
+export function useAdministracionCatalogo(conexion: Conexion, alCambiar?: () => void) {
+  const queryClient = useQueryClient()
+  const publicados = useQuery({
+    queryKey: ['catalogo', conexion.baseUrl, 'administracion'],
+    queryFn: ({ signal }) => consultarPublicados(conexion, signal),
+  })
+  const operacion = useMutation({
+    mutationFn: (op: Operacion) => ejecutar(conexion, op),
+    onSuccess: async () => {
+      // Todas las vistas del catálogo de esta API quedan desactualizadas.
+      await queryClient.invalidateQueries({ queryKey: ['catalogo', conexion.baseUrl] })
+      alCambiar?.()
+    },
+  })
+  return {
+    publicados: publicados.data ?? [],
+    cargando: publicados.isPending,
+    errorConsulta: publicados.error?.message,
+    ocupado: operacion.isPending,
+    error: operacion.error?.message,
+    aviso: operacion.isSuccess ? avisos[operacion.variables.tipo] : undefined,
+    publicar: (productoId: string, visible: boolean) =>
+      operacion.mutateAsync({ tipo: 'publicar', productoId, visible }),
+    mostrar: (productoId: string) =>
+      operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: true }),
+    ocultar: (productoId: string) =>
+      operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: false }),
+    quitar: (productoId: string) => operacion.mutateAsync({ tipo: 'quitar', productoId }),
+  }
+}
