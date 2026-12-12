@@ -9,3 +9,7 @@ coverage.out
 *.exe
 
 **/.tmp/
+
+# Paquete npm de microcomponentes (pnpm build:paquete) y contrato copiado al publicar.
+apps/web/paquete/
+apps/web/openapi.yaml

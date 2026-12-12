@@ -76,6 +76,14 @@ mismos handlers sirven en las pruebas (`msw/node`). El worker de MSW
 Diferencias con el DAS: los componentes usan `@base-ui/react` directamente (diálogo de
 confirmación) en vez de los generados por la CLI de shadcn, y aún no hay pruebas Playwright.
 
+## Publicación
+
+En cada push a `main`, el job `imagen` sube `api` y `migrate` a GHCR con el SHA corto y las
+firma con Cosign, después de que pasan Trivy y Dockle. Un tag `vX.Y.Z` en `main` publica la
+versión: reetiqueta esas imágenes sin reconstruirlas, publica
+`@pingeso-ejecu/catalogo-ui` en GitHub Packages y crea la release con el `openapi.yaml` y
+los SBOM CycloneDX. Detalle y uso desde otros repositorios: [publicación](docs/publicacion.md).
+
 ## Servicios externos
 
 Catálogo combina Productos (grupo 3) y Stock (grupo 8). Sus contratos se copian sin
@@ -233,7 +241,6 @@ Después del primer push, configurar protección de `main`: PR obligatorio, al m
 - Confirmar la clave SonarQube propuesta y definir New Code y Quality Gate.
 - Agregar seed de datos de demo en el perfil `dev`.
 - Acordar con Identidad (grupo 6) la URL del JWKS, el emisor, la audiencia y los nombres de claims y permisos, y reemplazar `identidad-dev`.
-- Publicación del paquete UI, SBOM y firma de imágenes pendiente.
 - Ejecutar Docker, escáneres y pipeline; guardar los enlaces de evidencia y proteger main.
 
 Reglas completas: [DAS](docs/DAS.md). Modos de falla: [documento](docs/modos-de-falla.md).

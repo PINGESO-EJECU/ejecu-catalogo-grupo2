@@ -6,17 +6,18 @@
     "node": "22.22.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @grupo2/catalogo-ui dev",
-    "build": "pnpm --filter @grupo2/catalogo-ui build",
+    "dev": "pnpm --filter @pingeso-ejecu/catalogo-ui dev",
+    "build": "pnpm --filter @pingeso-ejecu/catalogo-ui build",
     "lint": "oxlint --deny-warnings apps/web/src && node scripts/reglas.mjs",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm --filter @grupo2/catalogo-ui typecheck",
-    "test": "pnpm --filter @grupo2/catalogo-ui test",
+    "typecheck": "pnpm --filter @pingeso-ejecu/catalogo-ui typecheck",
+    "test": "pnpm --filter @pingeso-ejecu/catalogo-ui test",
     "test:api": "cd apps/api && go test ./...",
     "test:e2e:api": "node scripts/e2e.mjs",
     "test:e2e:api:golden": "node scripts/e2e.mjs --actualizar",
     "codegen": "node scripts/codegen.mjs",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:api"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:api",
+    "build:paquete": "pnpm --filter @pingeso-ejecu/catalogo-ui build:paquete"
   },
   "devDependencies": {
     "oxlint": "catalog:",

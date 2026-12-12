@@ -13,6 +13,9 @@ env:
   GOVULNCHECK_VERSION: v1.9.0
   OASDIFF_VERSION: v1.35.0
   DOCKLE_VERSION: v0.4.15
+  COSIGN_VERSION: v3.1.4
+  # sha256 de cosign-linux-amd64 v3.1.4 (cosign_checksums.txt de la release).
+  COSIGN_SHA256: 424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
 
 jobs:
   calidad:
@@ -109,6 +112,8 @@ jobs:
       contents: read
       security-events: write # subir el SARIF de Trivy a Security > Code scanning
       actions: read
+      packages: write # publicar api y migrate en GHCR (solo push a main)
+      id-token: write # firma sin llaves de Cosign (solo push a main)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --pull -f apps/api/Dockerfile --build-arg VERSION=${GITHUB_SHA::7} -t api:ci .
@@ -151,4 +156,47 @@ jobs:
         with:
           sarif_file: trivy-web.sarif
           category: trivy-imagen-web
+      # migrate también se publica, así que pasa por el mismo escaneo.
+      - name: Trivy imagen migrate
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: migrate:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-migrate.sarif
+          limit-severities-for-sarif: true
+          exit-code: '1'
+      - name: Subir SARIF de Trivy imagen migrate
+        if: ${{ !cancelled() && hashFiles('trivy-migrate.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-migrate.sarif
+          category: trivy-imagen-migrate
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
+      # Publicación (DAS, sección 8): en cada push a main, las mismas imágenes que
+      # pasaron los escáneres se suben a GHCR con el SHA corto y se firman con Cosign
+      # (sin llaves, con el OIDC del workflow). No se reconstruye nada.
+      - name: Publicar y firmar api y migrate en GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          base="ghcr.io/${GITHUB_REPOSITORY,,}"
+          etiqueta="${GITHUB_SHA::7}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          curl -sSfL -o "$RUNNER_TEMP/cosign" "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cosign"
+          echo "### Imágenes publicadas" >> "$GITHUB_STEP_SUMMARY"
+          for imagen in api migrate; do
+            docker tag "$imagen:ci" "$base-$imagen:$etiqueta"
+            docker push "$base-$imagen:$etiqueta"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$base-$imagen:$etiqueta")
+            "$RUNNER_TEMP/cosign" sign --yes "$digest"
+            echo "- \`$base-$imagen:$etiqueta\` (\`${digest#*@}\`)" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -1,0 +1,132 @@
+name: release
+# Publica una versión (DAS, sección 8) al empujar un tag vX.Y.Z que apunte a un commit
+# de main con el pipeline en verde. No reconstruye imágenes: reetiqueta las que ci.yml
+# publicó y firmó para ese commit. Ver docs/publicacion.md.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: v0.76.1
+  COSIGN_VERSION: v3.1.4
+  # sha256 de cosign-linux-amd64 v3.1.4 (cosign_checksums.txt de la release).
+  COSIGN_SHA256: 424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # crear la release con sus archivos
+      packages: write # etiquetar las imágenes y publicar el paquete npm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+
+      - name: Datos de la versión
+        id: version
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::El tag $GITHUB_REF_NAME no apunta a un commit de main."; exit 1; }
+          {
+            echo "version=${GITHUB_REF_NAME#v}"
+            echo "sha=${GITHUB_SHA::7}"
+            echo "base=ghcr.io/${GITHUB_REPOSITORY,,}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verificar firma y etiquetar api y migrate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA_CORTO: ${{ steps.version.outputs.sha }}
+          BASE: ${{ steps.version.outputs.base }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          curl -sSfL -o "$RUNNER_TEMP/cosign" "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cosign"
+          identidad="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main"
+          : > imagenes.md
+          for imagen in api migrate; do
+            origen="$BASE-$imagen:$SHA_CORTO"
+            docker buildx imagetools inspect "$origen" > /dev/null \
+              || { echo "::error::No existe $origen. Esperar a que ci.yml termine en verde en main para este commit."; exit 1; }
+            # Solo se publica lo que firmó ci.yml desde main.
+            "$RUNNER_TEMP/cosign" verify "$origen" \
+              --certificate-identity "$identidad" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            docker buildx imagetools create --tag "$BASE-$imagen:$VERSION" "$origen"
+            digest=$(docker buildx imagetools inspect "$origen" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            echo "- \`$BASE-$imagen:$VERSION\` (\`$digest\`)" >> imagenes.md
+          done
+
+      - name: SBOM de api
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: image
+          image-ref: ${{ steps.version.outputs.base }}-api:${{ steps.version.outputs.version }}
+          format: cyclonedx
+          output: sbom-api.cdx.json
+      - name: SBOM de migrate
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: image
+          image-ref: ${{ steps.version.outputs.base }}-migrate:${{ steps.version.outputs.version }}
+          format: cyclonedx
+          output: sbom-migrate.cdx.json
+
+      - uses: pnpm/action-setup@d9184bf108216479bc5a137cc391f4d7b14c870b # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Publicar @pingeso-ejecu/catalogo-ui en GitHub Packages
+        working-directory: apps/web
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm build:paquete
+          # El paquete lleva el contrato de esta versión y declara cuál consume.
+          cp ../../contracts/openapi.yaml openapi.yaml
+          npm pkg set version="$VERSION" contratoApi.servicio=catalogo contratoApi.version="$VERSION" contratoApi.archivo=openapi.yaml
+          # pnpm expande ${NODE_AUTH_TOKEN} al leer el .npmrc; el token no queda escrito.
+          # shellcheck disable=SC2016
+          echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> ~/.npmrc
+          pnpm publish --no-git-checks
+          echo "- \`@pingeso-ejecu/catalogo-ui@$VERSION\` en GitHub Packages" >> ../../imagenes.md
+
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Artefactos"
+            echo
+            cat imagenes.md
+            echo
+            echo "Contrato: \`openapi.yaml\`. SBOM CycloneDX: \`sbom-api.cdx.json\` y \`sbom-migrate.cdx.json\`."
+            echo "Las imágenes están firmadas con Cosign por \`ci.yml\` en \`main\`."
+            echo
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body
+          } > notas.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notas.md \
+            contracts/openapi.yaml sbom-api.cdx.json sbom-migrate.cdx.json

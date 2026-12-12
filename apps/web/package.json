@@ -1,21 +1,46 @@
 {
-  "name": "@grupo2/catalogo-ui",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@pingeso-ejecu/catalogo-ui",
+  "version": "0.0.0",
+  "description": "Microcomponentes React del Servicio de Catálogo (grupo 2): listado, detalle y administración.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PINGESO-EJECU/ejecu-catalogo-grupo2.git",
+    "directory": "apps/web"
+  },
   "type": "module",
+  "sideEffects": false,
+  "files": [
+    "paquete",
+    "openapi.yaml"
+  ],
+  "exports": {
+    ".": {
+      "types": "./paquete/tipos/index.d.ts",
+      "import": "./paquete/catalogo-ui.js"
+    },
+    "./openapi.yaml": "./openapi.yaml"
+  },
+  "module": "./paquete/catalogo-ui.js",
+  "types": "./paquete/tipos/index.d.ts",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --coverage"
+    "test": "vitest run --coverage",
+    "build:paquete": "vite build --config vite.paquete.config.ts && tsc -p tsconfig.paquete.json && node -e \"require('node:fs').cpSync('src/api/schema.d.ts','paquete/tipos/api/schema.d.ts')\""
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "@tanstack/react-query": "^5.101.0"
   },
   "dependencies": {
-    "react": "catalog:",
-    "react-dom": "catalog:",
     "openapi-fetch": "catalog:",
-    "@tanstack/react-query": "catalog:",
     "react-hook-form": "catalog:",
-    "react-router": "catalog:",
     "@base-ui/react": "catalog:"
   },
   "devDependencies": {
@@ -29,6 +54,10 @@
     "@types/react-dom": "catalog:",
     "tailwindcss": "catalog:",
     "@tailwindcss/vite": "catalog:",
-    "msw": "catalog:"
+    "msw": "catalog:",
+    "react-router": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@tanstack/react-query": "catalog:"
   }
 }
