@@ -35,31 +35,31 @@
     "test:e2e": "playwright test"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "^5.101.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "@tanstack/react-query": "^5.101.0"
+    "react-dom": "^19.2.0"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "openapi-fetch": "catalog:",
-    "react-hook-form": "catalog:",
-    "@base-ui/react": "catalog:"
+    "react-hook-form": "catalog:"
   },
   "devDependencies": {
-    "typescript": "catalog:",
-    "vite": "catalog:",
-    "@vitejs/plugin-react": "catalog:",
-    "vitest": "catalog:",
-    "@vitest/coverage-v8": "catalog:",
-    "openapi-typescript": "catalog:",
+    "@playwright/test": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@tanstack/react-query": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "tailwindcss": "catalog:",
-    "@tailwindcss/vite": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "msw": "catalog:",
-    "react-router": "catalog:",
+    "openapi-typescript": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "@tanstack/react-query": "catalog:",
-    "@playwright/test": "catalog:"
+    "react-router": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.4.5",
+    "vitest": "catalog:"
   }
 }
