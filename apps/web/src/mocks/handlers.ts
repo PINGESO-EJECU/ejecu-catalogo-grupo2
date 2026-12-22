@@ -1,5 +1,10 @@
 import { http, HttpResponse } from 'msw'
-import { categoriasDemo, productosDemo, type ItemCatalogo } from './datos'
+import {
+  categoriasDemo,
+  productosDemo,
+  productosDisponiblesDemo,
+  type ItemCatalogo,
+} from './datos'
 
 // Handlers MSW con el comportamiento del contrato del Catálogo. Los usan la app de
 // desarrollo (src/mocks/navegador.ts) y las pruebas. Guardan en memoria qué
@@ -24,12 +29,45 @@ const problema = (status: number, title: string, detail: string) =>
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 
-const conVersion = (p: ItemCatalogo): ItemCatalogo => ({
-  ...p,
-  version: versiones.get(p.id) ?? 1,
-})
-const visibles = () => productosDemo.filter((p) => publicados.get(p.id)).map(conVersion)
-const buscar = (id: string) => productosDemo.find((p) => p.id === id)
+const todosLosProductos: ItemCatalogo[] = [
+  ...productosDemo,
+  ...productosDisponiblesDemo.map((p) => ({
+    id: p.id,
+    sku: p.sku,
+    nombre: p.nombre,
+    descripcion: '',
+    categoria_ids: [categoriasDemo[0].id],
+    categoria: categoriasDemo[0].nombre,
+    precio: p.precio,
+    moneda: 'CLP',
+    stock: 10,
+    disponible: true,
+    visible: false,
+    actualizado_en: '2026-12-01T12:00:00Z',
+    version: 1,
+  })),
+]
+
+const conVersion = (p: ItemCatalogo): ItemCatalogo => {
+  const visible = publicados.get(p.id) ?? false
+  return {
+    ...p,
+    visible,
+    disponible: visible && p.stock > 0,
+    version: versiones.get(p.id) ?? 1,
+  }
+}
+
+const listar = (incluirOcultos: boolean) =>
+  todosLosProductos
+    .filter((p) =>
+      incluirOcultos
+        ? publicados.has(p.id)
+        : publicados.get(p.id) === true && p.stock > 0,
+    )
+    .map(conVersion)
+
+const buscar = (id: string) => todosLosProductos.find((p) => p.id === id)
 const esUUID = (id: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 
@@ -41,16 +79,28 @@ export const handlers = [
   http.get('*/api/catalogo', ({ request }) => {
     const url = new URL(request.url)
     const categoriaId = url.searchParams.get('categoria_id')
+    const incluirOcultos = url.searchParams.get('incluir_ocultos') === 'true'
     const pagina = Number(url.searchParams.get('pagina') ?? 1)
     const tamano = Number(url.searchParams.get('tamano') ?? 20)
     if (tamano > 100) return problema(422, 'Unprocessable Entity', 'tamano máximo 100')
-    const lista = visibles().filter(
+    const lista = listar(incluirOcultos).filter(
       (p) => !categoriaId || p.categoria_ids.includes(categoriaId),
     )
     const desde = (pagina - 1) * tamano
     return HttpResponse.json(lista.slice(desde, desde + tamano), {
       headers: { 'X-Total-Count': String(lista.length) },
     })
+  }),
+  http.get('*/api/catalogo/disponibles', () => {
+    const disponibles = todosLosProductos
+      .filter((p) => !publicados.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        sku: p.sku,
+        nombre: p.nombre,
+        precio: p.precio,
+      }))
+    return HttpResponse.json(disponibles)
   }),
   http.get('*/api/catalogo/:id', ({ params }) => {
     const id = String(params.id)
@@ -90,8 +140,7 @@ export const handlers = [
     }
     publicados.set(id, visible)
     versiones.set(id, (versiones.get(id) ?? 1) + 1)
-    const actualizado: ItemCatalogo = { ...conVersion(producto), disponible: visible }
-    return HttpResponse.json(actualizado)
+    return HttpResponse.json(conVersion(producto))
   }),
   http.delete('*/api/catalogo/:id', ({ params }) => {
     const id = String(params.id)

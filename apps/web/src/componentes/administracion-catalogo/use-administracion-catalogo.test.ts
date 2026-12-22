@@ -11,7 +11,7 @@ const publicados = async () => (await consultarPublicados(conexion)).map((p) => 
 describe('ejecutar', () => {
   it('aplica cada operación contra la API', async () => {
     await ejecutar(conexion, { tipo: 'visibilidad', productoId: hub, visible: false })
-    expect(await publicados()).not.toContain(hub)
+    expect(await publicados()).toContain(hub)
     await ejecutar(conexion, { tipo: 'quitar', productoId: hub })
     await ejecutar(conexion, { tipo: 'publicar', productoId: hub, visible: true })
     expect(await publicados()).toContain(hub)

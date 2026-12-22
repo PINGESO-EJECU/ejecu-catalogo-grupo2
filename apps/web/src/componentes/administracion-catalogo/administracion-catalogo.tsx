@@ -2,7 +2,11 @@ import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import type { Conexion, ItemCatalogo } from './administracion-catalogo.api'
+import type {
+  Conexion,
+  ItemCatalogo,
+  ProductoDisponible,
+} from './administracion-catalogo.api'
 import { useAdministracionCatalogo } from './use-administracion-catalogo'
 
 export interface AdministracionCatalogoProps extends Conexion {
@@ -39,18 +43,18 @@ function AdministracionConDatos({
 
 export interface VistaAdministracionCatalogoProps {
   publicados: ItemCatalogo[]
+  disponibles: ProductoDisponible[]
   cargando: boolean
   errorConsulta?: string
   ocupado: boolean
   error?: string
   aviso?: string
   publicar: (productoId: string, visible: boolean) => Promise<unknown>
-  mostrar: (productoId: string) => Promise<unknown>
+  mostrar: (productoId: string, version?: number) => Promise<unknown>
   ocultar: (productoId: string, version: number) => Promise<unknown>
   quitar: (productoId: string) => Promise<unknown>
 }
 
-const patronUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // El error ya queda en el estado de la operación y se muestra en la vista.
 const ignorarError = () => undefined
 
@@ -60,17 +64,10 @@ interface Formulario {
 }
 
 export function VistaAdministracionCatalogo(props: VistaAdministracionCatalogoProps) {
-  const { publicados, ocupado } = props
+  const { publicados, disponibles, ocupado } = props
   const publicacion = useForm<Formulario>({
     defaultValues: { productoId: '', visible: true },
   })
-  const mostrar = useForm<Pick<Formulario, 'productoId'>>({
-    defaultValues: { productoId: '' },
-  })
-  const validarId = {
-    required: 'Ingresa el UUID del producto',
-    pattern: { value: patronUUID, message: 'Debe ser un UUID' },
-  }
 
   return (
     <section aria-label="Administración del catálogo" className="flex flex-col gap-6">
@@ -90,17 +87,26 @@ export function VistaAdministracionCatalogo(props: VistaAdministracionCatalogoPr
         className="flex flex-wrap items-end gap-3"
         onSubmit={publicacion.handleSubmit(({ productoId, visible }) =>
           props
-            .publicar(productoId.trim(), visible)
+            .publicar(productoId, visible)
             .then(() => publicacion.reset())
             .catch(ignorarError),
         )}
       >
         <label className="flex flex-col gap-1 text-sm">
-          Producto (UUID en Productos)
-          <input
-            className="w-80 rounded-md border border-gray-300 px-2 py-1 font-mono"
-            {...publicacion.register('productoId', validarId)}
-          />
+          Producto disponible (SKU)
+          <select
+            className="w-80 rounded-md border border-gray-300 bg-white px-2 py-1 font-mono"
+            {...publicacion.register('productoId', {
+              required: 'Selecciona un producto por su SKU',
+            })}
+          >
+            <option value="">Selecciona un SKU...</option>
+            {disponibles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.sku} — {p.nombre}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" {...publicacion.register('visible')} />
@@ -108,41 +114,14 @@ export function VistaAdministracionCatalogo(props: VistaAdministracionCatalogoPr
         </label>
         <button
           type="submit"
-          disabled={ocupado}
-          className="rounded-md bg-blue-700 px-3 py-1 text-white"
+          disabled={ocupado || disponibles.length === 0}
+          className="rounded-md bg-blue-700 px-3 py-1 text-white disabled:opacity-50"
         >
           Publicar
         </button>
         {publicacion.formState.errors.productoId && (
           <p className="w-full text-sm text-red-700">
             {publicacion.formState.errors.productoId.message}
-          </p>
-        )}
-      </form>
-
-      <form
-        aria-label="Mostrar producto oculto"
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={mostrar.handleSubmit(({ productoId }) =>
-          props
-            .mostrar(productoId.trim())
-            .then(() => mostrar.reset())
-            .catch(ignorarError),
-        )}
-      >
-        <label className="flex flex-col gap-1 text-sm">
-          Producto oculto (UUID)
-          <input
-            className="w-80 rounded-md border border-gray-300 px-2 py-1 font-mono"
-            {...mostrar.register('productoId', validarId)}
-          />
-        </label>
-        <button type="submit" disabled={ocupado} className="rounded-md border px-3 py-1">
-          Mostrar
-        </button>
-        {mostrar.formState.errors.productoId && (
-          <p className="w-full text-sm text-red-700">
-            {mostrar.formState.errors.productoId.message}
           </p>
         )}
       </form>
@@ -154,12 +133,13 @@ export function VistaAdministracionCatalogo(props: VistaAdministracionCatalogoPr
       )}
       {props.cargando && <p role="status">Cargando productos publicados…</p>}
       <table className="w-full text-left text-sm">
-        <caption className="text-left font-semibold">Publicados y visibles</caption>
+        <caption className="text-left font-semibold">Productos publicados</caption>
         <thead>
           <tr>
             <th>SKU</th>
             <th>Nombre</th>
             <th>Stock</th>
+            <th>Estado</th>
             <th>Acciones</th>
           </tr>
         </thead>
@@ -169,14 +149,39 @@ export function VistaAdministracionCatalogo(props: VistaAdministracionCatalogoPr
               <td className="font-mono">{item.sku}</td>
               <td>{item.nombre}</td>
               <td>{item.stock}</td>
-              <td className="flex gap-2 py-1">
-                <button
-                  type="button"
-                  disabled={ocupado}
-                  onClick={() => props.ocultar(item.id, item.version).catch(ignorarError)}
+              <td>
+                <span
+                  className={
+                    item.visible
+                      ? 'rounded bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800'
+                      : 'rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700'
+                  }
                 >
-                  Ocultar
-                </button>
+                  {item.visible ? 'Visible' : 'Oculto'}
+                </span>
+              </td>
+              <td className="flex gap-2 py-1">
+                {item.visible ? (
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() =>
+                      props.ocultar(item.id, item.version).catch(ignorarError)
+                    }
+                  >
+                    Ocultar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() =>
+                      props.mostrar(item.id, item.version).catch(ignorarError)
+                    }
+                  >
+                    Mostrar
+                  </button>
+                )}
                 <ConfirmarQuitar
                   nombre={item.nombre}
                   deshabilitado={ocupado}

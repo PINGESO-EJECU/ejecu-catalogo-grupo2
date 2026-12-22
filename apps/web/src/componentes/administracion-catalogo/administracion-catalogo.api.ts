@@ -2,6 +2,7 @@ import createClient from 'openapi-fetch'
 import type { components, paths } from '../../api/schema'
 
 export type ItemCatalogo = components['schemas']['ItemCatalogo']
+export type ProductoDisponible = components['schemas']['ProductoDisponible']
 
 export interface Conexion {
   /** Origen de la API del Catálogo, sin `/` final. Vacío para el mismo origen. */
@@ -39,16 +40,28 @@ function revisar(
   }
 }
 
-/** Productos visibles y vendibles, los que puede ocultar o quitar el administrador. */
+/** Productos publicados (visibles y ocultos) para que el administrador los gestione. */
 export async function consultarPublicados(
   conexion: Conexion,
   signal?: AbortSignal,
 ): Promise<ItemCatalogo[]> {
   const { data, response } = await cliente(conexion).GET('/api/catalogo', {
-    params: { query: { tamano: 100 } },
+    params: { query: { tamano: 100, incluir_ocultos: true } },
     signal,
   })
   revisar(response, 'consultar el catálogo')
+  return data ?? []
+}
+
+/** Productos vendibles en Productos que aún no han sido publicados en el catálogo. */
+export async function consultarDisponibles(
+  conexion: Conexion,
+  signal?: AbortSignal,
+): Promise<ProductoDisponible[]> {
+  const { data, response } = await cliente(conexion).GET('/api/catalogo/disponibles', {
+    signal,
+  })
+  revisar(response, 'consultar los productos disponibles')
   return data ?? []
 }
 

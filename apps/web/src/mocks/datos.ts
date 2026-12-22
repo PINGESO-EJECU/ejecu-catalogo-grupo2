@@ -2,6 +2,7 @@ import type { components } from '../api/schema'
 
 export type ItemCatalogo = components['schemas']['ItemCatalogo']
 export type Categoria = components['schemas']['Categoria']
+export type ProductoDisponible = components['schemas']['ProductoDisponible']
 
 // Datos de demo con la forma del contrato (contracts/openapi.yaml). Son los mismos
 // productos que sirven scripts/productos-demo.mjs y scripts/stock-demo.mjs.
@@ -29,6 +30,7 @@ const item = (
   moneda: 'CLP',
   stock,
   disponible: stock > 0,
+  visible: true,
   actualizado_en: '2026-12-01T12:00:00Z',
   version: 1,
 })
@@ -61,4 +63,19 @@ export const productosDemo: ItemCatalogo[] = [
     21990,
     8,
   ),
+]
+
+export const productosDisponiblesDemo: ProductoDisponible[] = [
+  {
+    id: '11111111-1111-1111-1111-111111111111',
+    sku: 'ELEC-000010',
+    nombre: 'Audífonos Over-Ear',
+    precio: 39990,
+  },
+  {
+    id: '22222222-2222-2222-2222-222222222222',
+    sku: 'ACC-000002',
+    nombre: 'Soporte para Notebook',
+    precio: 14990,
+  },
 ]

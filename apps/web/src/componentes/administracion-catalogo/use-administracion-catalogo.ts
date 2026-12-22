@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cambiarVisibilidad,
+  consultarDisponibles,
   consultarPublicados,
   publicarProducto,
   quitarProducto,
@@ -36,6 +37,10 @@ export function useAdministracionCatalogo(conexion: Conexion, alCambiar?: () => 
     queryKey: ['catalogo', conexion.baseUrl, 'administracion'],
     queryFn: ({ signal }) => consultarPublicados(conexion, signal),
   })
+  const disponibles = useQuery({
+    queryKey: ['catalogo', conexion.baseUrl, 'disponibles'],
+    queryFn: ({ signal }) => consultarDisponibles(conexion, signal),
+  })
   const operacion = useMutation({
     mutationFn: (op: Operacion) => ejecutar(conexion, op),
     onSuccess: async () => {
@@ -50,15 +55,16 @@ export function useAdministracionCatalogo(conexion: Conexion, alCambiar?: () => 
   })
   return {
     publicados: publicados.data ?? [],
-    cargando: publicados.isPending,
-    errorConsulta: publicados.error?.message,
+    disponibles: disponibles.data ?? [],
+    cargando: publicados.isPending || disponibles.isPending,
+    errorConsulta: publicados.error?.message ?? disponibles.error?.message,
     ocupado: operacion.isPending,
     error: operacion.error?.message,
     aviso: operacion.isSuccess ? avisos[operacion.variables.tipo] : undefined,
     publicar: (productoId: string, visible: boolean) =>
       operacion.mutateAsync({ tipo: 'publicar', productoId, visible }),
-    mostrar: (productoId: string) =>
-      operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: true }),
+    mostrar: (productoId: string, version?: number) =>
+      operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: true, version }),
     ocultar: (productoId: string, version: number) =>
       operacion.mutateAsync({ tipo: 'visibilidad', productoId, visible: false, version }),
     quitar: (productoId: string) => operacion.mutateAsync({ tipo: 'quitar', productoId }),

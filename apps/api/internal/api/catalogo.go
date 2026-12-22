@@ -18,10 +18,11 @@ const (
 
 // EntradaConsultarCatalogo define los filtros y la paginación.
 type EntradaConsultarCatalogo struct {
-	CategoriaID string `query:"categoria_id" required:"false" format:"uuid" example:"6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e" doc:"Filtrar por categoría (UUID)"`
-	Categoria   string `query:"categoria" required:"false" deprecated:"true" doc:"Obsoleto: usar categoria_id. Filtrar por nombre de categoría"`
-	Pagina      int    `query:"pagina" minimum:"1" default:"1" doc:"Número de página, desde 1"`
-	Tamano      int    `query:"tamano" minimum:"1" maximum:"100" default:"20" doc:"Productos por página"`
+	CategoriaID    string `query:"categoria_id" required:"false" format:"uuid" example:"6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e" doc:"Filtrar por categoría (UUID)"`
+	Categoria      string `query:"categoria" required:"false" deprecated:"true" doc:"Obsoleto: usar categoria_id. Filtrar por nombre de categoría"`
+	Pagina         int    `query:"pagina" minimum:"1" default:"1" doc:"Número de página, desde 1"`
+	Tamano         int    `query:"tamano" minimum:"1" maximum:"100" default:"20" doc:"Productos por página"`
+	IncluirOcultos bool   `query:"incluir_ocultos" default:"false" doc:"Si es true, incluye también los productos ocultos (solo para administración)"`
 }
 
 // SalidaConsultarCatalogo contiene la página de ítems vendibles y el total.
@@ -57,6 +58,11 @@ type SalidaEliminarItemCatalogo struct {
 	Status int
 }
 
+// SalidaListarDisponibles devuelve los productos vendibles aún no publicados.
+type SalidaListarDisponibles struct {
+	Body []service.ProductoDisponible
+}
+
 // SalidaDetalleItemCatalogo devuelve el detalle del producto.
 type SalidaDetalleItemCatalogo struct {
 	Body service.ItemCatalogo
@@ -86,7 +92,11 @@ func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
 		Extensions:  map[string]any{"x-permiso": permisoOperar},
 	}, func(ctx context.Context, entrada *EntradaConsultarCatalogo) (*SalidaConsultarCatalogo, error) {
-		filtro := service.Filtro{CategoriaID: entrada.CategoriaID, Categoria: entrada.Categoria}
+		filtro := service.Filtro{
+			CategoriaID:    entrada.CategoriaID,
+			Categoria:      entrada.Categoria,
+			IncluirOcultos: entrada.IncluirOcultos,
+		}
 		resultado, err := catalogo.Consultar(ctx, filtro, service.Pagina{Numero: entrada.Pagina, Tamano: entrada.Tamano})
 		if err != nil {
 			return nil, errorHTTP(ctx, err, "Error al consultar el catálogo")
@@ -152,6 +162,24 @@ func RegistrarCatalogo(servidor huma.API, catalogo *service.Catalogo) {
 			return nil, errorHTTP(ctx, err, "Error al consultar categorías")
 		}
 		return &SalidaConsultarCategorias{Body: categorias}, nil
+	})
+
+	// GET /api/catalogo/disponibles
+	huma.Register(servidor, huma.Operation{
+		OperationID: "listar-productos-disponibles",
+		Method:      http.MethodGet,
+		Path:        "/api/catalogo/disponibles",
+		Summary:     "Listar productos vendibles aún no publicados",
+		Description: "Retorna los productos del Servicio de Productos con permite_venta = true que todavía no han sido agregados al catálogo.",
+		Tags:        []string{"Catálogo"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
+		Extensions:  map[string]any{"x-permiso": permisoAdministrar},
+	}, func(ctx context.Context, entrada *struct{}) (*SalidaListarDisponibles, error) {
+		items, err := catalogo.ListarDisponibles(ctx)
+		if err != nil {
+			return nil, errorHTTP(ctx, err, "Error al consultar productos disponibles")
+		}
+		return &SalidaListarDisponibles{Body: items}, nil
 	})
 
 	// PATCH /api/catalogo/{id}

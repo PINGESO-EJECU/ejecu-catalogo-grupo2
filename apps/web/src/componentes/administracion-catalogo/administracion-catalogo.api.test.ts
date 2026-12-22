@@ -19,7 +19,8 @@ describe('administración del catálogo', () => {
     expect(await ids()).toContain(teclado)
 
     await cambiarVisibilidad(conexion, teclado, false)
-    expect(await ids()).not.toContain(teclado)
+    const trasOcultar = await consultarPublicados(conexion)
+    expect(trasOcultar.find((p) => p.id === teclado)?.visible).toBe(false)
 
     await cambiarVisibilidad(conexion, teclado, true)
     expect(await ids()).toContain(teclado)

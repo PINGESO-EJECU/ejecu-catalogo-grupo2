@@ -127,6 +127,27 @@ func (p *publicacionesFalsas) Visibles(context.Context) ([]service.Publicacion, 
 	return pubs, nil
 }
 
+func (p *publicacionesFalsas) Todas(_ context.Context) ([]service.Publicacion, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.err != nil {
+		return nil, p.err
+	}
+	resultado := make([]service.Publicacion, 0, len(p.visibles))
+	for id, visible := range p.visibles {
+		v := p.versiones[id]
+		if v == 0 {
+			v = 1
+		}
+		resultado = append(resultado, service.Publicacion{
+			ProductoID: id,
+			Visible:    visible,
+			Version:    v,
+		})
+	}
+	return resultado, nil
+}
+
 func (p *publicacionesFalsas) EstaVisible(_ context.Context, id string) (service.Publicacion, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -30,3 +30,8 @@ WHERE producto_id = $1;
 
 -- name: VerificarEsquema :exec
 SELECT 1 FROM items_catalogo LIMIT 0;
+
+-- name: ListarTodas :many
+SELECT producto_id, visible, version
+FROM items_catalogo
+ORDER BY creado_en, producto_id;
