@@ -655,6 +655,12 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	r = pedir(t, "/api/catalogo/"+idMouse, nil)
 	esperar(t, r.estado == http.StatusNotFound, "mouse oculto en GET: %d", r.estado)
 
+	var conOcultos []service.ItemCatalogo
+	r = pedir(t, "/api/catalogo?incluir_ocultos=true", nil)
+	decodificar(t, r, &conOcultos)
+	esperar(t, r.estado == http.StatusOK && len(conOcultos) == 3, "catálogo con ocultos: %d, %d ítems", r.estado, len(conOcultos))
+	rep.agregar("/api/catalogo?incluir_ocultos=true: %d, %d productos", r.estado, len(conOcultos))
+
 	r = enviarMetodo(t, http.MethodPatch, "/api/catalogo/"+idMouse, map[string]any{"visible": true})
 	esperar(t, r.estado == http.StatusOK, "PATCH mostrar mouse: %d %s", r.estado, r.cuerpo)
 	rep.agregar("PATCH /api/catalogo/{id} mostrar: %d", r.estado)
@@ -676,6 +682,12 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 
 	r = pedir(t, "/api/catalogo/"+idHub, nil)
 	esperar(t, r.estado == http.StatusNotFound, "hub eliminado en GET: %d", r.estado)
+
+	var disponibles []service.ProductoDisponible
+	r = pedir(t, "/api/catalogo/disponibles", nil)
+	decodificar(t, r, &disponibles)
+	esperar(t, r.estado == http.StatusOK && len(disponibles) == 1 && disponibles[0].ID == idHub, "disponibles: %d %+v", r.estado, disponibles)
+	rep.agregar("/api/catalogo/disponibles: %d, %d disponible", r.estado, len(disponibles))
 
 	r = enviarMetodo(t, http.MethodDelete, "/api/catalogo/"+idHub, nil)
 	esperar(t, r.estado == http.StatusNotFound && r.esProblema(), "DELETE repetido: %d %s", r.estado, r.cuerpo)
