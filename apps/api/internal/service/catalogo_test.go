@@ -127,6 +127,27 @@ func (p *publicacionesFalsas) Visibles(context.Context) ([]service.Publicacion, 
 	return pubs, nil
 }
 
+func (p *publicacionesFalsas) Todas(_ context.Context) ([]service.Publicacion, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.err != nil {
+		return nil, p.err
+	}
+	resultado := make([]service.Publicacion, 0, len(p.visibles))
+	for id, visible := range p.visibles {
+		v := p.versiones[id]
+		if v == 0 {
+			v = 1
+		}
+		resultado = append(resultado, service.Publicacion{
+			ProductoID: id,
+			Visible:    visible,
+			Version:    v,
+		})
+	}
+	return resultado, nil
+}
+
 func (p *publicacionesFalsas) EstaVisible(_ context.Context, id string) (service.Publicacion, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -590,4 +611,88 @@ func TestCambiarVisibilidadConVersion(t *testing.T) {
 	if len(auditoria.registros) != 1 {
 		t.Fatalf("el rechazo no se audita: %v", auditoria.registros)
 	}
+}
+
+type productosConError struct {
+	productosprueba.Fuente
+	err error
+}
+
+func (p productosConError) ListarProductos(context.Context, service.FiltroProductos) ([]service.ProductoBase, error) {
+	return nil, p.err
+}
+
+func TestConsultarIncluyeOcultos(t *testing.T) {
+	ctx := context.Background()
+	publicaciones := publicados(idTeclado, idMouse)
+	if _, err := publicaciones.CambiarVisibilidad(ctx, idMouse, false, nil); err != nil {
+		t.Fatalf("error preparando oculto: %v", err)
+	}
+	stock := stockCompleto()
+	stock.stock[idMouse] = 0
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stock, publicaciones, &auditoriaFalsa{})
+
+	r, err := catalogo.Consultar(ctx, service.Filtro{IncluirOcultos: true}, service.Pagina{})
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if r.Total != 2 || len(r.Items) != 2 {
+		t.Fatalf("se esperaban 2 productos (visible y oculto), total=%d items=%d", r.Total, len(r.Items))
+	}
+	var encontroOculto bool
+	for _, item := range r.Items {
+		if item.ID == idMouse && !item.Visible && !item.Disponible {
+			encontroOculto = true
+		}
+	}
+	if !encontroOculto {
+		t.Fatalf("el producto oculto debe aparecer con visible=false y disponible=false: %+v", r.Items)
+	}
+}
+
+func TestListarDisponibles(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("devuelve solo los productos vendibles no publicados", func(t *testing.T) {
+		publicaciones := publicados(idTeclado, idMouse)
+		if _, err := publicaciones.CambiarVisibilidad(ctx, idMouse, false, nil); err != nil {
+			t.Fatalf("error preparando oculto: %v", err)
+		}
+		catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicaciones, &auditoriaFalsa{})
+
+		disponibles, err := catalogo.ListarDisponibles(ctx)
+		if err != nil {
+			t.Fatalf("error inesperado: %v", err)
+		}
+		if len(disponibles) != 1 || disponibles[0].ID != idHub {
+			t.Fatalf("se esperaba solo el hub disponible, obtenido: %+v", disponibles)
+		}
+	})
+
+	t.Run("omite productos con permite_venta en false", func(t *testing.T) {
+		catalogo := service.NuevoCatalogo(&productosSinFiltrar{}, stockCompleto(), sinPublicar(), &auditoriaFalsa{})
+
+		disponibles, err := catalogo.ListarDisponibles(ctx)
+		if err != nil {
+			t.Fatalf("error inesperado: %v", err)
+		}
+		if len(disponibles) != 1 || disponibles[0].ID != idTeclado {
+			t.Fatalf("solo debe devolver productos vendibles, obtenido: %+v", disponibles)
+		}
+	})
+
+	t.Run("propaga error de publicaciones y de productos", func(t *testing.T) {
+		falla := errors.New("falla de dependencia")
+		pubsError := sinPublicar()
+		pubsError.err = falla
+		catPubs := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), pubsError, &auditoriaFalsa{})
+		if _, err := catPubs.ListarDisponibles(ctx); !errors.Is(err, falla) {
+			t.Fatalf("se esperaba error de publicaciones, obtenido: %v", err)
+		}
+
+		catProd := service.NuevoCatalogo(productosConError{err: service.ErrDependenciaNoDisponible}, stockCompleto(), sinPublicar(), &auditoriaFalsa{})
+		if _, err := catProd.ListarDisponibles(ctx); !errors.Is(err, service.ErrDependenciaNoDisponible) {
+			t.Fatalf("se esperaba ErrDependenciaNoDisponible, obtenido: %v", err)
+		}
+	})
 }

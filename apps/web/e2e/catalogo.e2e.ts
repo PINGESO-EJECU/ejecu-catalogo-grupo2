@@ -5,7 +5,6 @@ import { expect, test } from '@playwright/test'
 // parte con los tres productos publicados.
 
 const teclado = '3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60'
-const mouse = '8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d'
 const hub = 'c5e8f1a2-9b3c-4d6e-a7f8-2b3c4d5e6f70'
 
 test('el listado filtra por categoría y abre el detalle', async ({ page }) => {
@@ -50,13 +49,16 @@ test('administración: ocultar, quitar con confirmación, publicar y mostrar', a
   const filas = admin.locator('tbody tr')
   await expect(filas).toHaveCount(3)
 
-  // Ocultar el mouse: sale de la tabla de visibles.
+  // Ocultar el mouse: sigue en la tabla con el botón para volver a mostrarlo.
   await filas
     .filter({ hasText: 'ELEC-000002' })
     .getByRole('button', { name: 'Ocultar' })
     .click()
   await expect(admin.getByRole('status')).toHaveText('Visibilidad actualizada')
-  await expect(filas).toHaveCount(2)
+  await expect(filas).toHaveCount(3)
+  await expect(
+    filas.filter({ hasText: 'ELEC-000002' }).getByRole('button', { name: 'Mostrar' }),
+  ).toBeVisible()
 
   // Quitar el hub: cancelar no cambia nada; confirmar lo quita.
   const filaHub = filas.filter({ hasText: 'ACC-000001' })
@@ -65,30 +67,24 @@ test('administración: ocultar, quitar con confirmación, publicar y mostrar', a
   await expect(dialogo).toContainText('Hub USB-C 7 en 1 deja de publicarse')
   await dialogo.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialogo).toBeHidden()
-  await expect(filas).toHaveCount(2)
+  await expect(filas).toHaveCount(3)
   await filaHub.getByRole('button', { name: 'Quitar' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Quitar' }).click()
   await expect(admin.getByRole('status')).toHaveText('Producto quitado del catálogo')
-  await expect(filas).toHaveCount(1)
+  await expect(filas).toHaveCount(2)
 
-  // Publicar: valida el UUID, publica y avisa si ya estaba publicado.
+  // Publicar: selecciona el hub desde el selector y lo vuelve a publicar.
   const publicar = admin.getByRole('form', { name: 'Publicar producto' })
-  const campo = publicar.getByLabel('Producto (UUID en Productos)')
-  await campo.fill('no-es-uuid')
-  await publicar.getByRole('button', { name: 'Publicar' }).click()
-  await expect(publicar).toContainText('Debe ser un UUID')
-  await campo.fill(hub)
+  await publicar.getByRole('combobox').selectOption(hub)
   await publicar.getByRole('button', { name: 'Publicar' }).click()
   await expect(admin.getByRole('status')).toHaveText('Producto publicado')
-  await expect(filas).toHaveCount(2)
-  await campo.fill(hub)
-  await publicar.getByRole('button', { name: 'Publicar' }).click()
-  await expect(admin.getByRole('alert')).toHaveText('El producto ya está en el catálogo')
+  await expect(filas).toHaveCount(3)
 
-  // Mostrar el mouse oculto.
-  const mostrar = admin.getByRole('form', { name: 'Mostrar producto oculto' })
-  await mostrar.getByLabel('Producto oculto (UUID)').fill(mouse)
-  await mostrar.getByRole('button', { name: 'Mostrar' }).click()
+  // Mostrar el mouse oculto desde su fila en la tabla.
+  await filas
+    .filter({ hasText: 'ELEC-000002' })
+    .getByRole('button', { name: 'Mostrar' })
+    .click()
   await expect(admin.getByRole('status')).toHaveText('Visibilidad actualizada')
   await expect(filas).toHaveCount(3)
 
@@ -137,5 +133,8 @@ test('administración: una versión vieja se rechaza y la lista se recarga', asy
     .getByRole('button', { name: 'Ocultar' })
     .click()
   await expect(admin.getByRole('status')).toHaveText('Visibilidad actualizada')
-  await expect(filas).toHaveCount(2)
+  await expect(filas).toHaveCount(3)
+  await expect(
+    filas.filter({ hasText: 'ELEC-000001' }).getByRole('button', { name: 'Mostrar' }),
+  ).toBeVisible()
 })

@@ -54,6 +54,38 @@ func (q *Queries) EliminarPublicacion(ctx context.Context, productoID pgtype.UUI
 	return result.RowsAffected(), nil
 }
 
+const listarTodas = `-- name: ListarTodas :many
+SELECT producto_id, visible, version
+FROM items_catalogo
+ORDER BY creado_en, producto_id
+`
+
+type ListarTodasRow struct {
+	ProductoID pgtype.UUID
+	Visible    bool
+	Version    int32
+}
+
+func (q *Queries) ListarTodas(ctx context.Context) ([]ListarTodasRow, error) {
+	rows, err := q.db.Query(ctx, listarTodas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTodasRow
+	for rows.Next() {
+		var i ListarTodasRow
+		if err := rows.Scan(&i.ProductoID, &i.Visible, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarVisibles = `-- name: ListarVisibles :many
 SELECT producto_id, version
 FROM items_catalogo

@@ -47,6 +47,7 @@ type ItemCatalogo struct {
 	Disponible    bool      `json:"disponible" example:"true" doc:"Indica si tiene stock para compra inmediata"`
 	ActualizadoEn time.Time `json:"actualizado_en" doc:"Última actualización de datos"`
 	Version       int32     `json:"version" minimum:"1" example:"1" doc:"Versión de la publicación en el catálogo. Se envía en PATCH para rechazar cambios hechos sobre datos viejos"`
+	Visible       bool      `json:"visible" example:"true" doc:"Indica si el producto está visible en el catálogo"`
 }
 
 // Categoria representa las categorías disponibles en el catálogo.
@@ -86,7 +87,8 @@ type Filtro struct {
 	CategoriaID string
 	// Categoria filtra por nombre. Obsoleto: Productos no entrega nombres de
 	// categoría, así que este filtro se aplica solo en el catálogo.
-	Categoria string
+	Categoria      string
+	IncluirOcultos bool
 }
 
 // Existencia es el stock de un producto según el Servicio de Stock (grupo 8).
@@ -130,6 +132,7 @@ type Publicaciones interface {
 	// Si version no es nil y no coincide con la guardada, devuelve
 	// ErrVersionDesactualizada. Devuelve ErrProductoNoEncontrado si no está publicado.
 	CambiarVisibilidad(ctx context.Context, productoID string, visible bool, version *int32) (Publicacion, error)
+	Todas(ctx context.Context) ([]Publicacion, error)
 	// Eliminar quita el producto del catálogo. Devuelve ErrProductoNoEncontrado
 	// si no estaba publicado.
 	Eliminar(ctx context.Context, productoID string) error
@@ -178,14 +181,21 @@ func NuevoCatalogo(productos FuenteProductos, stock FuenteStock, publicaciones P
 }
 
 // Consultar devuelve los productos publicados, visibles y vendibles (permite_venta y stock mayor a 0), filtrados por categoría si se indica, y la página pedida.
+// Si filtro.IncluirOcultos es true, incluye también los productos ocultos (uso de administración).
 func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) (Resultado, error) {
-	visibles, err := c.publicaciones.Visibles(ctx)
+	var pubs []Publicacion
+	var err error
+	if filtro.IncluirOcultos {
+		pubs, err = c.publicaciones.Todas(ctx)
+	} else {
+		pubs, err = c.publicaciones.Visibles(ctx)
+	}
 	if err != nil {
 		return Resultado{}, err
 	}
-	publicados := make(map[string]int32, len(visibles))
-	for _, pub := range visibles {
-		publicados[pub.ProductoID] = pub.Version
+	publicados := make(map[string]Publicacion, len(pubs))
+	for _, pub := range pubs {
+		publicados[pub.ProductoID] = pub
 	}
 	productos, err := c.productos.ListarProductos(ctx, FiltroProductos{CategoriaID: filtro.CategoriaID, SoloVendibles: true})
 	if err != nil {
@@ -209,8 +219,9 @@ func (c *Catalogo) Consultar(ctx context.Context, filtro Filtro, pagina Pagina) 
 	}
 	vendibles := make([]ItemCatalogo, 0, len(candidatos))
 	for _, p := range candidatos {
-		if e, ok := existencias[p.ID]; ok && e.Stock > 0 {
-			vendibles = append(vendibles, armarItem(p, e, publicados[p.ID]))
+		if e, ok := existencias[p.ID]; ok && (filtro.IncluirOcultos || e.Stock > 0) {
+			pub := publicados[p.ID]
+			vendibles = append(vendibles, armarItem(p, e, pub.Version, pub.Visible))
 		}
 	}
 	return Resultado{Items: recortar(vendibles, pagina), Total: len(vendibles)}, nil
@@ -239,7 +250,8 @@ func (c *Catalogo) Obtener(ctx context.Context, id string) (ItemCatalogo, error)
 	if e.Stock <= 0 {
 		return ItemCatalogo{}, ErrProductoNoEncontrado
 	}
-	return armarItem(p, e, pub.Version), nil
+
+	return armarItem(p, e, pub.Version, pub.Visible), nil
 }
 
 // Categorias devuelve las categorías del catálogo.
@@ -276,7 +288,8 @@ func (c *Catalogo) AgregarProducto(ctx context.Context, entrada EntradaAgregarPr
 		return ItemCatalogo{}, err
 	}
 	c.auditar(ctx, fmt.Sprintf("catalogo.publicar producto_id=%s visible=%t", entrada.ProductoID, entrada.Visible))
-	return armarItem(p, e, pub.Version), nil
+
+	return armarItem(p, e, pub.Version, entrada.Visible), nil
 }
 
 // CambiarVisibilidad actualiza si un producto publicado se muestra en el catálogo,
@@ -297,9 +310,8 @@ func (c *Catalogo) CambiarVisibilidad(ctx context.Context, id string, visible bo
 	if err != nil {
 		return ItemCatalogo{}, err
 	}
-	item := armarItem(p, e, pub.Version)
-	item.Disponible = visible && e.Stock > 0
-	return item, nil
+
+	return armarItem(p, e, pub.Version, visible), nil
 }
 
 // EliminarProducto quita un producto publicado del catálogo y registra la auditoría.
@@ -346,7 +358,7 @@ func (c *Catalogo) existencias(ctx context.Context, ids []string) (map[string]Ex
 // monedaCLP es la moneda de todos los montos: Productos los entrega en pesos chilenos.
 const monedaCLP = "CLP"
 
-func armarItem(p ProductoBase, e Existencia, version int32) ItemCatalogo {
+func armarItem(p ProductoBase, e Existencia, version int32, visible bool) ItemCatalogo {
 	return ItemCatalogo{
 		ID:            p.ID,
 		SKU:           p.SKU,
@@ -357,7 +369,8 @@ func armarItem(p ProductoBase, e Existencia, version int32) ItemCatalogo {
 		Precio:        p.Precio,
 		Moneda:        monedaCLP,
 		Stock:         int(e.Stock),
-		Disponible:    e.Stock > 0,
+		Disponible:    visible && e.Stock > 0,
+		Visible:       visible,
 		ActualizadoEn: e.ActualizadoEn,
 		Version:       version,
 	}
@@ -372,4 +385,41 @@ func recortar(items []ItemCatalogo, pagina Pagina) []ItemCatalogo {
 		return []ItemCatalogo{}
 	}
 	return items[inicio:min(inicio+pagina.Tamano, len(items))]
+}
+
+// ProductoDisponible representa un producto vendible en Productos que aún no está publicado en el catálogo.
+type ProductoDisponible struct {
+	ID     string `json:"id" format:"uuid" doc:"Identificador único del producto (UUID)"`
+	SKU    string `json:"sku" example:"ELEC-000001" doc:"Código SKU"`
+	Nombre string `json:"nombre" example:"Teclado Mecánico RGB" doc:"Nombre del producto"`
+	Precio int64  `json:"precio" example:"49990" doc:"Precio de venta en CLP"`
+}
+
+// ListarDisponibles devuelve los productos con permite_venta = true que aún no están publicados en items_catalogo.
+func (c *Catalogo) ListarDisponibles(ctx context.Context) ([]ProductoDisponible, error) {
+	pubs, err := c.publicaciones.Todas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	yaPublicados := make(map[string]struct{}, len(pubs))
+	for _, pub := range pubs {
+		yaPublicados[pub.ProductoID] = struct{}{}
+	}
+	productos, err := c.productos.ListarProductos(ctx, FiltroProductos{SoloVendibles: true})
+	if err != nil {
+		return nil, err
+	}
+	disponibles := make([]ProductoDisponible, 0, len(productos))
+	for _, p := range productos {
+		if _, ok := yaPublicados[p.ID]; ok || !p.PermiteVenta {
+			continue
+		}
+		disponibles = append(disponibles, ProductoDisponible{
+			ID:     p.ID,
+			SKU:    p.SKU,
+			Nombre: p.Nombre,
+			Precio: p.Precio,
+		})
+	}
+	return disponibles, nil
 }

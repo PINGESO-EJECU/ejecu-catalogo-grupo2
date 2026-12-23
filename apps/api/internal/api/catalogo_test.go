@@ -95,6 +95,20 @@ func (p *publicaciones) Visibles(context.Context) ([]service.Publicacion, error)
 	return pubs, nil
 }
 
+func (p *publicaciones) Todas(_ context.Context) ([]service.Publicacion, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pubs := make([]service.Publicacion, 0, len(p.visibles))
+	for id, visible := range p.visibles {
+		pubs = append(pubs, service.Publicacion{
+			ProductoID: id,
+			Visible:    visible,
+			Version:    p.versionDe(id),
+		})
+	}
+	return pubs, nil
+}
+
 func (p *publicaciones) EstaVisible(_ context.Context, id string) (service.Publicacion, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

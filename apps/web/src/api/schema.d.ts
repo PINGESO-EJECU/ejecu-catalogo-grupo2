@@ -28,6 +28,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalogo/disponibles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar productos vendibles aún no publicados
+         * @description Retorna los productos del Servicio de Productos con permite_venta = true que todavía no han sido agregados al catálogo.
+         */
+        get: operations["listar-productos-disponibles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalogo/{id}": {
         parameters: {
             query?: never;
@@ -280,6 +300,34 @@ export interface components {
              * @example 1
              */
             version: number;
+            /**
+             * @description Indica si el producto está visible en el catálogo
+             * @example true
+             */
+            visible: boolean;
+        };
+        ProductoDisponible: {
+            /**
+             * Format: uuid
+             * @description Identificador único del producto (UUID)
+             */
+            id: string;
+            /**
+             * @description Nombre del producto
+             * @example Teclado Mecánico RGB
+             */
+            nombre: string;
+            /**
+             * Format: int64
+             * @description Precio de venta en CLP
+             * @example 49990
+             */
+            precio: number;
+            /**
+             * @description Código SKU
+             * @example ELEC-000001
+             */
+            sku: string;
         };
     };
     responses: never;
@@ -307,6 +355,8 @@ export interface operations {
                 pagina?: number;
                 /** @description Productos por página */
                 tamano?: number;
+                /** @description Si es true, incluye también los productos ocultos (solo para administración) */
+                incluir_ocultos?: boolean;
             };
             header?: never;
             path?: never;
@@ -440,6 +490,62 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "listar-productos-disponibles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductoDisponible"][] | null;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

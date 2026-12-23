@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { productosDemo } from '../../mocks/datos'
+import { productosDemo, productosDisponiblesDemo } from '../../mocks/datos'
 import {
   AdministracionCatalogo,
   VistaAdministracionCatalogo,
@@ -11,6 +11,7 @@ const ORIGEN = 'http://catalogo.test'
 const accion = () => Promise.resolve()
 const vista = {
   publicados: productosDemo,
+  disponibles: productosDisponiblesDemo,
   cargando: false,
   ocupado: false,
   publicar: accion,
@@ -23,6 +24,7 @@ describe('AdministracionCatalogo', () => {
   it('lista los productos publicados con sus acciones', () => {
     const cliente = new QueryClient()
     cliente.setQueryData(['catalogo', ORIGEN, 'administracion'], productosDemo)
+    cliente.setQueryData(['catalogo', ORIGEN, 'disponibles'], productosDisponiblesDemo)
     const html = renderToStaticMarkup(
       <AdministracionCatalogo baseUrl={ORIGEN} queryClient={cliente} />,
     )
@@ -30,7 +32,7 @@ describe('AdministracionCatalogo', () => {
     expect(html).toContain('Hub USB-C 7 en 1')
     expect(html.match(/>Ocultar</g)).toHaveLength(3)
     expect(html).toContain('Publicar producto')
-    expect(html).toContain('Mostrar producto oculto')
+    expect(html).toContain('ELEC-000010')
   })
 
   it('muestra la carga mientras no hay datos', () => {

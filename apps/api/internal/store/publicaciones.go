@@ -44,6 +44,23 @@ func (p Postgres) Visibles(ctx context.Context) ([]service.Publicacion, error) {
 	return publicaciones, nil
 }
 
+// Todas devuelve todas las publicaciones (visibles y ocultas), en orden de publicación.
+func (p Postgres) Todas(ctx context.Context) ([]service.Publicacion, error) {
+	filas, err := p.consultas().ListarTodas(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listar publicaciones: %w", err)
+	}
+	publicaciones := make([]service.Publicacion, len(filas))
+	for i, f := range filas {
+		publicaciones[i] = service.Publicacion{
+			ProductoID: f.ProductoID.String(),
+			Visible:    f.Visible,
+			Version:    f.Version,
+		}
+	}
+	return publicaciones, nil
+}
+
 // EstaVisible devuelve la publicación y si está publicada y visible. Un id que no
 // es UUID no está publicado.
 func (p Postgres) EstaVisible(ctx context.Context, productoID string) (service.Publicacion, bool, error) {
