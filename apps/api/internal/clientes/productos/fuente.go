@@ -138,6 +138,8 @@ func convertir(p Producto, nombres map[string]string) service.ProductoBase {
 	base := service.ProductoBase{
 		ID:           p.Id.String(),
 		Nombre:       p.Nombre,
+		ImagenURL:    p.ImagenUrl,
+		ImagenAlt:    p.ImagenAlt,
 		CategoriaIDs: make([]string, 0, len(p.CategoriaIds)),
 		PermiteVenta: p.PermiteVenta && p.PrecioVenta != nil,
 	}

@@ -268,6 +268,17 @@ export interface components {
              */
             id: string;
             /**
+             * @description Texto alternativo de la imagen principal. Es null si no hay imagen o no se definió.
+             * @example Café molido 1 kg
+             */
+            imagen_alt: string | null;
+            /**
+             * Format: uri
+             * @description URL absoluta y versionada de la imagen principal del producto. Es null si el producto no tiene imagen.
+             * @example http://localhost:5131/api/productos/3fa85f64-5717-4562-b3fc-2c963f66afa6/imagen?v=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+             */
+            imagen_url: string | null;
+            /**
              * @description Moneda en formato ISO 4217
              * @example CLP
              */

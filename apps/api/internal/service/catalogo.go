@@ -39,6 +39,8 @@ type ItemCatalogo struct {
 	SKU           string    `json:"sku" example:"ELEC-001" doc:"Código único de referencia"`
 	Nombre        string    `json:"nombre" example:"Teclado Mecánico RGB" doc:"Nombre comercial"`
 	Descripcion   string    `json:"descripcion" example:"Switches táctiles y retroiluminación" doc:"Detalle del producto"`
+	ImagenURL     *string   `json:"imagen_url" nullable:"true" format:"uri" doc:"URL absoluta y versionada de la imagen principal del producto. Es null si el producto no tiene imagen." example:"http://localhost:5131/api/productos/3fa85f64-5717-4562-b3fc-2c963f66afa6/imagen?v=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	ImagenAlt     *string   `json:"imagen_alt" nullable:"true" maxLength:"200" doc:"Texto alternativo de la imagen principal. Es null si no hay imagen o no se definió." example:"Café molido 1 kg"`
 	CategoriaIDs  []string  `json:"categoria_ids" nullable:"false" example:"[\"6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e\"]" doc:"Identificadores UUID de las categorías a las que pertenece"`
 	Categoria     string    `json:"categoria" example:"Periféricos" deprecated:"true" doc:"Obsoleto: usar categoria_ids. Nombre de la categoría; el Servicio de Productos no lo entrega"`
 	Precio        int64     `json:"precio" example:"49990" doc:"Precio final de venta en pesos (CLP), IVA incluido"`
@@ -63,6 +65,8 @@ type ProductoBase struct {
 	SKU          string
 	Nombre       string
 	Descripcion  string
+	ImagenURL    *string
+	ImagenAlt    *string
 	CategoriaIDs []string
 	// Categoria es el nombre de la primera categoría. Productos no lo entrega en el
 	// producto: el cliente lo busca en GET /api/categorias. En el contrato del
@@ -364,6 +368,8 @@ func armarItem(p ProductoBase, e Existencia, version int32, visible bool) ItemCa
 		SKU:           p.SKU,
 		Nombre:        p.Nombre,
 		Descripcion:   p.Descripcion,
+		ImagenURL:     p.ImagenURL,
+		ImagenAlt:     p.ImagenAlt,
 		CategoriaIDs:  append([]string{}, p.CategoriaIDs...), // nunca null en el JSON
 		Categoria:     p.Categoria,
 		Precio:        p.Precio,

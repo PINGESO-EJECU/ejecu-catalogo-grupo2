@@ -26,6 +26,8 @@ const item = (
   descripcion,
   categoria_ids: [categoria.id],
   categoria: categoria.nombre,
+  imagen_url: null,
+  imagen_alt: null,
   precio,
   moneda: 'CLP',
   stock,

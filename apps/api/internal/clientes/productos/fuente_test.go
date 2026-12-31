@@ -22,11 +22,13 @@ const (
 )
 
 const teclado = `{"id":"` + idTeclado + `","sku":"ELEC-000001","departamento_id":"` + idDepto + `","nombre":"Teclado Mecánico RGB",
+"imagen_url":"http://localhost:5131/api/productos/` + idTeclado + `/imagen?v=abc123","imagen_alt":"Teclado Mecánico RGB",
 "descripcion":"Switches táctiles","categoria_ids":["` + idPerifericos + `"],"costo_unitario":30000,"precio_venta":49990,
 "tipo_impuesto":"IVA","permite_venta":true,"activo":true,"creado_en":"2026-12-01T12:00:00Z","actualizado_en":"2026-12-01T12:00:00Z"}`
 
 // sinPrecio está marcado a la venta pero no tiene precio_venta.
 const sinPrecio = `{"id":"` + idSinPrecio + `","sku":"ELEC-000002","departamento_id":"` + idDepto + `","nombre":"Mouse",
+"imagen_url":null,"imagen_alt":null,
 "categoria_ids":["` + idPerifericos + `"],"costo_unitario":10000,"precio_venta":null,
 "tipo_impuesto":"IVA","permite_venta":true,"activo":true,"creado_en":"2026-12-01T12:00:00Z","actualizado_en":"2026-12-01T12:00:00Z"}`
 
@@ -113,8 +115,14 @@ func TestListarProductosConvierteYFiltra(t *testing.T) {
 	if len(p.CategoriaIDs) != 1 || p.CategoriaIDs[0] != idPerifericos || p.Categoria != "Periféricos" {
 		t.Errorf("categorías: %v %q", p.CategoriaIDs, p.Categoria)
 	}
+	if p.ImagenURL == nil || *p.ImagenURL != "http://localhost:5131/api/productos/"+idTeclado+"/imagen?v=abc123" || p.ImagenAlt == nil || *p.ImagenAlt != "Teclado Mecánico RGB" {
+		t.Errorf("imagen del producto: %+v", p)
+	}
 	if lista[1].PermiteVenta {
 		t.Error("un producto sin precio_venta no se puede vender")
+	}
+	if lista[1].ImagenURL != nil || lista[1].ImagenAlt != nil {
+		t.Errorf("un producto sin imagen debe conservar null: %+v", lista[1])
 	}
 
 	pedidos := falso.recibidos()
@@ -146,6 +154,9 @@ func TestObtenerProducto(t *testing.T) {
 	p, err := fuente.ObtenerProducto(context.Background(), idTeclado)
 	if err != nil || p.ID != idTeclado || p.Precio != 49990 || p.Categoria != "Periféricos" {
 		t.Fatalf("producto: %+v %v", p, err)
+	}
+	if p.ImagenURL == nil || p.ImagenAlt == nil {
+		t.Fatalf("el detalle debe incluir imagen: %+v", p)
 	}
 	if _, err := fuente.ObtenerProducto(context.Background(), "00000000-0000-4000-8000-000000000000"); !errors.Is(err, service.ErrProductoNoEncontrado) {
 		t.Errorf("404 debe ser ErrProductoNoEncontrado: %v", err)
