@@ -190,6 +190,22 @@ components:
             - 3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60
           format: uuid
           type: string
+        imagen_alt:
+          description: Texto alternativo de la imagen principal. Es null si no hay imagen o no se definió.
+          examples:
+            - Café molido 1 kg
+          maxLength: 200
+          type:
+            - string
+            - "null"
+        imagen_url:
+          description: URL absoluta y versionada de la imagen principal del producto. Es null si el producto no tiene imagen.
+          examples:
+            - http://localhost:5131/api/productos/3fa85f64-5717-4562-b3fc-2c963f66afa6/imagen?v=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          format: uri
+          type:
+            - string
+            - "null"
         moneda:
           description: Moneda en formato ISO 4217
           examples:
@@ -234,6 +250,8 @@ components:
         - sku
         - nombre
         - descripcion
+        - imagen_url
+        - imagen_alt
         - categoria_ids
         - categoria
         - precio

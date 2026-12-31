@@ -226,6 +226,44 @@ func TestConsultarDevuelveSoloVendibles(t *testing.T) {
 	}
 }
 
+func TestConsultarYObtenerPropaganImagen(t *testing.T) {
+	const urlImagen = "http://localhost:5131/api/productos/3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60/imagen?v=abc123"
+	catalogo := service.NuevoCatalogo(productosprueba.Fuente{}, stockCompleto(), publicados(idTeclado, idMouse, idHub), &auditoriaFalsa{})
+
+	r, err := catalogo.Consultar(context.Background(), service.Filtro{}, service.Pagina{})
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	for _, item := range r.Items {
+		switch item.ID {
+		case idTeclado:
+			if item.ImagenURL == nil || *item.ImagenURL != urlImagen || item.ImagenAlt == nil || *item.ImagenAlt != "Teclado Mecánico RGB" {
+				t.Fatalf("imagen del teclado en listado: %+v", item)
+			}
+		case idMouse:
+			if item.ImagenURL != nil || item.ImagenAlt != nil {
+				t.Fatalf("un producto sin imagen debe quedar null: %+v", item)
+			}
+		}
+	}
+
+	detalle, err := catalogo.Obtener(context.Background(), idTeclado)
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if detalle.ImagenURL == nil || *detalle.ImagenURL != urlImagen || detalle.ImagenAlt == nil || *detalle.ImagenAlt != "Teclado Mecánico RGB" {
+		t.Fatalf("imagen del teclado en detalle: %+v", detalle)
+	}
+
+	mouse, err := catalogo.Obtener(context.Background(), idMouse)
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if mouse.ImagenURL != nil || mouse.ImagenAlt != nil {
+		t.Fatalf("detalle sin imagen debe quedar null: %+v", mouse)
+	}
+}
+
 func TestConsultarOmiteProductosQueStockNoConoce(t *testing.T) {
 	stock := stockCompleto()
 	delete(stock.stock, idHub)

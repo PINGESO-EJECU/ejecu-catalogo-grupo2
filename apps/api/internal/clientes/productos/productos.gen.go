@@ -171,6 +171,16 @@ type Producto struct {
 	// Examples: 3fa85f64-5717-4562-b3fc-2c963f66afa6
 	Id *openapi_types.UUID `json:"id,omitempty"`
 
+	// ImagenAlt Texto alternativo de la imagen principal. Es null si no hay imagen o no se definió.
+	//
+	// Examples: Café molido 1 kg
+	ImagenAlt *string `json:"imagen_alt,omitempty"`
+
+	// ImagenUrl URL absoluta y versionada de la imagen principal del producto. Es null si el producto no tiene imagen.
+	//
+	// Examples: http://localhost:5131/api/productos/3fa85f64-5717-4562-b3fc-2c963f66afa6/imagen?v=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+	ImagenUrl *string `json:"imagen_url,omitempty"`
+
 	// Nombre Nombre visible del producto.
 	//
 	// Examples: Café molido 1 kg

@@ -182,8 +182,14 @@ var categoriasProductos = []map[string]any{
 }
 
 func producto(id, sku, nombre, categoria string, precio int64) map[string]any {
+	var imagenURL, imagenAlt any
+	if id == idTeclado {
+		imagenURL = "http://localhost:5131/api/productos/" + id + "/imagen?v=abc123"
+		imagenAlt = nombre
+	}
 	return map[string]any{
 		"id": id, "sku": sku, "departamento_id": idDepartamento, "nombre": nombre, "descripcion": nombre,
+		"imagen_url": imagenURL, "imagen_alt": imagenAlt,
 		"categoria_ids": []string{categoria}, "costo_unitario": precio / 2, "precio_venta": precio,
 		"tipo_impuesto": "IVA", "permite_venta": true, "activo": true,
 		"creado_en": "2026-12-01T12:00:00Z", "actualizado_en": "2026-12-01T12:00:00Z",
@@ -571,6 +577,9 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	for _, item := range items {
 		esperar(t, item.Disponible && item.Stock > 0, "%s no es vendible", item.SKU)
 		esperar(t, item.Moneda == "CLP" && item.Precio > 0, "%s tiene precio %d %s", item.SKU, item.Precio, item.Moneda)
+		if item.ID == idTeclado {
+			esperar(t, item.ImagenURL != nil && *item.ImagenURL == "http://localhost:5131/api/productos/"+idTeclado+"/imagen?v=abc123" && item.ImagenAlt != nil && *item.ImagenAlt == "Teclado Mecánico RGB", "%s no propaga su imagen: %+v", item.SKU, item)
+		}
 	}
 	rep.agregar("/api/catalogo: %d, %d productos vendibles", r.estado, len(items))
 
@@ -607,6 +616,7 @@ func revisarCatalogo(t *testing.T, stock *stockFalso, rep *reporte) {
 	r = pedir(t, "/api/catalogo/"+idTeclado, nil)
 	decodificar(t, r, &detalle)
 	esperar(t, r.estado == http.StatusOK && detalle.ID == idTeclado && detalle.Precio == 49990, "detalle: %d %+v", r.estado, detalle)
+	esperar(t, detalle.ImagenURL != nil && *detalle.ImagenURL == "http://localhost:5131/api/productos/"+idTeclado+"/imagen?v=abc123" && detalle.ImagenAlt != nil && *detalle.ImagenAlt == "Teclado Mecánico RGB", "el detalle no propaga la imagen: %+v", detalle)
 	rep.agregar("/api/catalogo/{id} existente: %d", r.estado)
 
 	for _, caso := range []struct{ nombre, id string }{{"inexistente", idInexistente}} {

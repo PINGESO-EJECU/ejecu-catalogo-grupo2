@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Servicio de Productos
   version: dev
-  description: 'Extracto del contrato oficial del grupo 3 (PINGESO-EJECU/ejecu-productos, contracts/openapi.yaml, commit faf4642).
+  description: 'Extracto del contrato oficial del grupo 3 (PINGESO-EJECU/ejecu-productos, contracts/openapi.yaml, commit 8e4114a).
     Solo incluye lo que usa el Catálogo: el listado de productos, un producto por UUID y las categorías. Para actualizarlo,
     volver a copiar las operaciones y esquemas desde el contrato oficial y regenerar el cliente con "make clientes" en apps/api.'
 paths:
@@ -304,6 +304,24 @@ components:
           format: uuid
           readOnly: true
           type: string
+        imagen_alt:
+          description: Texto alternativo de la imagen principal. Es null si no hay imagen o no se definió.
+          examples:
+          - Café molido 1 kg
+          maxLength: 200
+          readOnly: true
+          type:
+          - string
+          - "null"
+        imagen_url:
+          description: URL absoluta y versionada de la imagen principal del producto. Es null si el producto no tiene imagen.
+          examples:
+          - http://localhost:5131/api/productos/3fa85f64-5717-4562-b3fc-2c963f66afa6/imagen?v=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          format: uri
+          readOnly: true
+          type:
+          - string
+          - "null"
         nombre:
           description: Nombre visible del producto.
           examples:
@@ -346,6 +364,8 @@ components:
       - sku
       - departamento_id
       - nombre
+      - imagen_url
+      - imagen_alt
       - categoria_ids
       - costo_unitario
       - precio_venta

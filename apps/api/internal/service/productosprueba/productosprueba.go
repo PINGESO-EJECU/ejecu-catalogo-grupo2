@@ -14,12 +14,19 @@ import (
 // forma del contrato de Productos y los UUID son fijos para las pruebas.
 type Fuente struct{}
 
+var (
+	imagenTecladoURL = "http://localhost:5131/api/productos/3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60/imagen?v=abc123"
+	imagenTecladoAlt = "Teclado Mecánico RGB"
+)
+
 var productosSimulados = []service.ProductoBase{
 	{
 		ID:           "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3b4c5a60",
 		SKU:          "ELEC-001",
 		Nombre:       "Teclado Mecánico RGB",
 		Descripcion:  "Teclado retroiluminado con switches táctiles y conexión USB-C",
+		ImagenURL:    &imagenTecladoURL,
+		ImagenAlt:    &imagenTecladoAlt,
 		CategoriaIDs: []string{"6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"},
 		Categoria:    "Periféricos",
 		Precio:       49990,

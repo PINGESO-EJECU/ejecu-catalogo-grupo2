@@ -189,6 +189,37 @@ func TestCatalogoEndpoints(t *testing.T) {
 		}
 	})
 
+	t.Run("GET /api/catalogo propaga imagen_url e imagen_alt", func(t *testing.T) {
+		resp := humaAPI.Get("/api/catalogo")
+		esperarEstado(t, resp, http.StatusOK)
+		var items []service.ItemCatalogo
+		if err := json.Unmarshal(resp.Body.Bytes(), &items); err != nil {
+			t.Fatalf("error decodificando listado: %v", err)
+		}
+		var teclado service.ItemCatalogo
+		for _, item := range items {
+			if item.ID == idTeclado {
+				teclado = item
+			}
+			if item.ID == "8a1d4e7b-2c3f-4a5b-8c9d-0e1f2a3b4c5d" && (item.ImagenURL != nil || item.ImagenAlt != nil) {
+				t.Fatalf("un producto sin imagen debe responder null: %+v", item)
+			}
+		}
+		if teclado.ImagenURL == nil || *teclado.ImagenURL == "" || teclado.ImagenAlt == nil || *teclado.ImagenAlt != "Teclado Mecánico RGB" {
+			t.Fatalf("imagen del listado: %+v", teclado)
+		}
+
+		resp = humaAPI.Get("/api/catalogo/" + idTeclado)
+		esperarEstado(t, resp, http.StatusOK)
+		var detalle service.ItemCatalogo
+		if err := json.Unmarshal(resp.Body.Bytes(), &detalle); err != nil {
+			t.Fatalf("error decodificando detalle: %v", err)
+		}
+		if detalle.ImagenURL == nil || *detalle.ImagenURL != *teclado.ImagenURL || detalle.ImagenAlt == nil || *detalle.ImagenAlt != *teclado.ImagenAlt {
+			t.Fatalf("imagen del detalle: %+v", detalle)
+		}
+	})
+
 	t.Run("GET /api/catalogo pagina los resultados", func(t *testing.T) {
 		resp := humaAPI.Get("/api/catalogo?pagina=2&tamano=2")
 		esperarEstado(t, resp, http.StatusOK)

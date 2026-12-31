@@ -38,6 +38,8 @@ const todosLosProductos: ItemCatalogo[] = [
     descripcion: '',
     categoria_ids: [categoriasDemo[0].id],
     categoria: categoriasDemo[0].nombre,
+    imagen_url: null,
+    imagen_alt: null,
     precio: p.precio,
     moneda: 'CLP',
     stock: 10,
